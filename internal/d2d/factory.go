@@ -1,3 +1,4 @@
+// Package d2d wraps the direct2d and directwrite calls nook draws with.
 package d2d
 
 import (
@@ -5,7 +6,11 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"nook/internal/com"
 )
+
+// Note: methods are called through the vtable with syscall.SyscallN, which passes float arguments correctly only on amd64 and only from the fifth argument on.
 
 var (
 	d2d1   = windows.NewLazySystemDLL("d2d1.dll")
@@ -19,13 +24,13 @@ var (
 )
 
 // Factory creates direct2d render targets.
-type Factory struct{ o *object }
+type Factory struct{ o *com.Object }
 
 // NewFactory creates a single threaded direct2d factory.
 func NewFactory() (*Factory, error) {
-	var o *object
+	var o *com.Object
 	hr, _, _ := procD2D1CreateFactory.Call(0, uintptr(unsafe.Pointer(&iidD2D1Factory)), 0, uintptr(unsafe.Pointer(&o)))
-	if err := check("D2D1CreateFactory", hr); err != nil {
+	if err := com.Check("D2D1CreateFactory", hr); err != nil {
 		return nil, err
 	}
 	return &Factory{o}, nil
@@ -34,7 +39,7 @@ func NewFactory() (*Factory, error) {
 // Release frees the factory.
 func (f *Factory) Release() {
 	if f != nil {
-		f.o.release()
+		f.o.Release()
 	}
 }
 
@@ -43,20 +48,20 @@ func (f *Factory) NewTarget(hwnd uintptr, width, height, dpi uint32) (*Target, e
 	// drawn on the cpu, so the gpu driver never loads into nook for a few small shapes.
 	rp := renderTargetProperties{Type: targetSoftware, Format: formatB8G8R8A8, AlphaMode: alphaPremultiplied, DpiX: float32(dpi), DpiY: float32(dpi)}
 	hp := hwndRenderTargetProperties{HWnd: hwnd, Width: width, Height: height}
-	var o *object
-	hr, _, _ := syscall.SyscallN(f.o.vtbl[factoryCreateHwndRenderTarget], uintptr(unsafe.Pointer(f.o)),
+	var o *com.Object
+	hr, _, _ := syscall.SyscallN(f.o.Vtbl[factoryCreateHwndRenderTarget], uintptr(unsafe.Pointer(f.o)),
 		uintptr(unsafe.Pointer(&rp)), uintptr(unsafe.Pointer(&hp)), uintptr(unsafe.Pointer(&o)))
-	if err := check("CreateHwndRenderTarget", hr); err != nil {
+	if err := com.Check("CreateHwndRenderTarget", hr); err != nil {
 		return nil, err
 	}
 	t := &Target{o: o}
 	// cleartype needs an opaque background, on glass only grayscale works.
-	_, _, _ = syscall.SyscallN(o.vtbl[targetSetTextAntialiasMode], uintptr(unsafe.Pointer(o)), textAntialiasGray)
+	_, _, _ = syscall.SyscallN(o.Vtbl[targetSetTextAntialiasMode], uintptr(unsafe.Pointer(o)), textAntialiasGray)
 	var black = ColorF{A: 1}
-	var b *object
-	hr, _, _ = syscall.SyscallN(o.vtbl[targetCreateSolidColorBrush], uintptr(unsafe.Pointer(o)),
+	var b *com.Object
+	hr, _, _ = syscall.SyscallN(o.Vtbl[targetCreateSolidColorBrush], uintptr(unsafe.Pointer(o)),
 		uintptr(unsafe.Pointer(&black)), 0, uintptr(unsafe.Pointer(&b)))
-	if err := check("CreateSolidColorBrush", hr); err != nil {
+	if err := com.Check("CreateSolidColorBrush", hr); err != nil {
 		t.Release()
 		return nil, err
 	}
@@ -65,13 +70,13 @@ func (f *Factory) NewTarget(hwnd uintptr, width, height, dpi uint32) (*Target, e
 }
 
 // WriteFactory creates directwrite text formats.
-type WriteFactory struct{ o *object }
+type WriteFactory struct{ o *com.Object }
 
 // NewWriteFactory creates a shared directwrite factory.
 func NewWriteFactory() (*WriteFactory, error) {
-	var o *object
+	var o *com.Object
 	hr, _, _ := procDWriteCreateFactory.Call(0, uintptr(unsafe.Pointer(&iidDWriteFactory)), uintptr(unsafe.Pointer(&o)))
-	if err := check("DWriteCreateFactory", hr); err != nil {
+	if err := com.Check("DWriteCreateFactory", hr); err != nil {
 		return nil, err
 	}
 	return &WriteFactory{o}, nil
@@ -80,6 +85,6 @@ func NewWriteFactory() (*WriteFactory, error) {
 // Release frees the factory.
 func (w *WriteFactory) Release() {
 	if w != nil {
-		w.o.release()
+		w.o.Release()
 	}
 }
