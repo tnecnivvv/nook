@@ -1,0 +1,116 @@
+// Package tray shows nook's icon in the notification area and its menu.
+package tray
+
+import (
+	"log"
+	"unicode/utf16"
+
+	"nook/internal/win"
+)
+
+const (
+	// iconID tells windows which of our tray icons a message is about; nook has one.
+	iconID = 1
+	// callbackMsg is the message windows sends the hidden window for clicks on the icon.
+	callbackMsg = win.WmApp + 1
+	// iconResource is the icon group name from winres.json.
+	iconResource = "APP"
+)
+
+// Tray is the icon in the notification area.
+type Tray struct {
+	hwnd           uintptr
+	instance       uintptr
+	tip            string
+	onQuit         func()
+	taskbarCreated uint32
+	icon           uintptr
+}
+
+// New prepares the tray icon for the hidden window; Add shows it.
+func New(hwnd, instance uintptr, tip string, onQuit func()) (*Tray, error) {
+	msg, err := win.RegisterWindowMessage("TaskbarCreated")
+	if err != nil {
+		return nil, err
+	}
+	return &Tray{hwnd: hwnd, instance: instance, tip: tip, onQuit: onQuit, taskbarCreated: msg}, nil
+}
+
+// Add loads the icon and puts it into the notification area.
+func (t *Tray) Add() error {
+	if err := t.loadIcon(); err != nil {
+		return err
+	}
+	data := t.data(win.NifMessage | win.NifIcon | win.NifTip | win.NifShowTip)
+	if err := win.ShellNotifyIcon(win.NimAdd, &data); err != nil {
+		return err
+	}
+	data.Version = win.NotifyIconVersion4
+	return win.ShellNotifyIcon(win.NimSetVersion, &data)
+}
+
+// Remove takes the icon out of the notification area and frees it.
+func (t *Tray) Remove() {
+	data := t.data(0)
+	if err := win.ShellNotifyIcon(win.NimDelete, &data); err != nil {
+		log.Printf("tray remove: %v", err)
+	}
+	if t.icon != 0 {
+		win.DestroyIcon(t.icon)
+		t.icon = 0
+	}
+}
+
+// Handle processes the messages that concern the tray and reports whether it did.
+func (t *Tray) Handle(msg uint32, wParam, lParam uintptr) bool {
+	switch msg {
+	case callbackMsg:
+		switch uint32(lParam & 0xFFFF) {
+		case win.WmContextMenu, win.NinSelect, win.NinKeySelect:
+			t.showMenu(int32(int16(wParam&0xFFFF)), int32(int16(wParam>>16&0xFFFF)))
+		}
+		return true
+	case t.taskbarCreated:
+		// explorer restarted and lost all tray icons.
+		if err := t.Add(); err != nil {
+			log.Printf("tray re-add: %v", err)
+		}
+		return true
+	case win.WmDpiChanged, win.WmDisplayChange, win.WmSettingChange:
+		t.refreshIcon()
+		return false
+	}
+	return false
+}
+
+// refreshIcon reloads the icon for the current dpi and swaps it in.
+func (t *Tray) refreshIcon() {
+	if err := t.loadIcon(); err != nil {
+		log.Printf("tray icon reload: %v", err)
+		return
+	}
+	data := t.data(win.NifIcon)
+	if err := win.ShellNotifyIcon(win.NimModify, &data); err != nil {
+		log.Printf("tray icon update: %v", err)
+	}
+}
+
+// loadIcon replaces the current icon handle with one sized for the current dpi.
+func (t *Tray) loadIcon() error {
+	icon, err := win.LoadIconMetric(t.instance, iconResource, win.LimSmall)
+	if err != nil {
+		return err
+	}
+	if t.icon != 0 {
+		win.DestroyIcon(t.icon)
+	}
+	t.icon = icon
+	return nil
+}
+
+// data fills the notify icon structure with the given flags.
+func (t *Tray) data(flags uint32) win.NotifyIconData {
+	d := win.NotifyIconData{HWnd: t.hwnd, ID: iconID, Flags: flags, CallbackMessage: callbackMsg, Icon: t.icon}
+	copy(d.Tip[:len(d.Tip)-1], utf16.Encode([]rune(t.tip)))
+	return d
+}
