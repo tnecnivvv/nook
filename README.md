@@ -66,15 +66,13 @@ You need [Go 1.27](https://go.dev/dl/) or newer. No C compiler needed.
 go build -trimpath -ldflags "-H=windowsgui -s -w" -o build\nook.exe .\cmd\nook
 ```
 
-For arm64 set `$env:GOARCH = "arm64"` first.
-
-Icon and manifest live in `cmd/nook/winres`. After changing them, rebuild the `.syso` files with
+Icon and manifest live in `cmd/nook/winres`. After changing them, rebuild the `.syso` file with
 [go-winres](https://github.com/tc-hib/go-winres):
 
 ```powershell
 go install github.com/tc-hib/go-winres@latest
 cd cmd\nook
-go-winres make --arch amd64,arm64
+go-winres make --arch amd64
 ```
 
 ## ✦ License
