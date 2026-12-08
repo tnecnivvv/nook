@@ -30,6 +30,7 @@ type hwndRenderTargetProperties struct {
 }
 
 const (
+	targetSoftware       = 1
 	formatB8G8R8A8       = 87
 	alphaPremultiplied   = 1
 	textAntialiasGray    = 2

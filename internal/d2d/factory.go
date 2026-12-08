@@ -40,7 +40,8 @@ func (f *Factory) Release() {
 
 // NewTarget creates a premultiplied alpha render target for a window of width x height pixels at dpi, drawing in dip.
 func (f *Factory) NewTarget(hwnd uintptr, width, height, dpi uint32) (*Target, error) {
-	rp := renderTargetProperties{Format: formatB8G8R8A8, AlphaMode: alphaPremultiplied, DpiX: float32(dpi), DpiY: float32(dpi)}
+	// drawn on the cpu, so the gpu driver never loads into nook for a few small shapes.
+	rp := renderTargetProperties{Type: targetSoftware, Format: formatB8G8R8A8, AlphaMode: alphaPremultiplied, DpiX: float32(dpi), DpiY: float32(dpi)}
 	hp := hwndRenderTargetProperties{HWnd: hwnd, Width: width, Height: height}
 	var o *object
 	hr, _, _ := syscall.SyscallN(f.o.vtbl[factoryCreateHwndRenderTarget], uintptr(unsafe.Pointer(f.o)),
