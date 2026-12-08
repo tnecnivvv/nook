@@ -160,3 +160,21 @@ type TrackMouseEventData struct {
 	HWnd      uintptr
 	HoverTime uint32
 }
+
+// bitmap is the gdi BITMAP.
+type bitmap struct {
+	Type, Width, Height, WidthBytes int32
+	Planes, BitsPixel               uint16
+	Bits                            uintptr
+}
+
+// bitmapInfo is the gdi BITMAPINFO with its BITMAPINFOHEADER inlined and one unused color entry.
+type bitmapInfo struct {
+	Size                         uint32
+	Width, Height                int32
+	Planes, BitCount             uint16
+	Compression, SizeImage       uint32
+	XPelsPerMeter, YPelsPerMeter int32
+	ClrUsed, ClrImportant        uint32
+	Colors                       [1]uint32
+}
