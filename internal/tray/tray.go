@@ -1,10 +1,11 @@
-// Package tray shows nook's icon in the notification area and its menu.
+// Package tray shows nook's icon in the notification area and opens its menu.
 package tray
 
 import (
 	"log"
 	"unicode/utf16"
 
+	"nook/internal/traymenu"
 	"nook/internal/win"
 )
 
@@ -22,9 +23,9 @@ type Tray struct {
 	hwnd           uintptr
 	instance       uintptr
 	tip            string
-	onQuit         func()
 	taskbarCreated uint32
 	icon           uintptr
+	menu           *traymenu.Menu
 }
 
 // New prepares the tray icon for the hidden window; Add shows it.
@@ -33,7 +34,8 @@ func New(hwnd, instance uintptr, tip string, onQuit func()) (*Tray, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tray{hwnd: hwnd, instance: instance, tip: tip, onQuit: onQuit, taskbarCreated: msg}, nil
+	menu := traymenu.New(instance, tip, onQuit)
+	return &Tray{hwnd: hwnd, instance: instance, tip: tip, taskbarCreated: msg, menu: menu}, nil
 }
 
 // Add loads the icon and puts it into the notification area.
@@ -65,9 +67,9 @@ func (t *Tray) Remove() {
 func (t *Tray) Handle(msg uint32, wParam, lParam uintptr) bool {
 	switch msg {
 	case callbackMsg:
-		switch uint32(lParam & 0xFFFF) {
+		switch event := uint32(lParam & 0xFFFF); event {
 		case win.WmContextMenu, win.NinSelect, win.NinKeySelect:
-			t.showMenu(int32(int16(wParam&0xFFFF)), int32(int16(wParam>>16&0xFFFF)))
+			t.menu.Open(int32(int16(wParam&0xFFFF)), int32(int16(wParam>>16&0xFFFF)), event == win.NinKeySelect)
 		}
 		return true
 	case t.taskbarCreated:

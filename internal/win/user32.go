@@ -9,13 +9,10 @@ import (
 var (
 	user32 = windows.NewLazySystemDLL("user32.dll")
 
-	procAppendMenuW                = user32.NewProc("AppendMenuW")
 	procBeginPaint                 = user32.NewProc("BeginPaint")
-	procCreatePopupMenu            = user32.NewProc("CreatePopupMenu")
 	procCreateWindowExW            = user32.NewProc("CreateWindowExW")
 	procDefWindowProcW             = user32.NewProc("DefWindowProcW")
 	procDestroyIcon                = user32.NewProc("DestroyIcon")
-	procDestroyMenu                = user32.NewProc("DestroyMenu")
 	procDestroyWindow              = user32.NewProc("DestroyWindow")
 	procDispatchMessageW           = user32.NewProc("DispatchMessageW")
 	procEndPaint                   = user32.NewProc("EndPaint")
@@ -25,7 +22,6 @@ var (
 	procKillTimer                  = user32.NewProc("KillTimer")
 	procLoadCursorW                = user32.NewProc("LoadCursorW")
 	procMonitorFromPoint           = user32.NewProc("MonitorFromPoint")
-	procPostMessageW               = user32.NewProc("PostMessageW")
 	procPostQuitMessage            = user32.NewProc("PostQuitMessage")
 	procRegisterClassExW           = user32.NewProc("RegisterClassExW")
 	procRegisterWindowMessageW     = user32.NewProc("RegisterWindowMessageW")
@@ -36,7 +32,6 @@ var (
 	procShowWindow                 = user32.NewProc("ShowWindow")
 	procSystemParametersInfoW      = user32.NewProc("SystemParametersInfoW")
 	procTrackMouseEvent            = user32.NewProc("TrackMouseEvent")
-	procTrackPopupMenuEx           = user32.NewProc("TrackPopupMenuEx")
 	procTranslateMessage           = user32.NewProc("TranslateMessage")
 )
 
@@ -101,11 +96,6 @@ func DispatchMessage(m *Msg) {
 	_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(m)))
 }
 
-// PostMessage queues a message for a window without waiting.
-func PostMessage(hwnd uintptr, msg uint32, wParam, lParam uintptr) {
-	_, _, _ = procPostMessageW.Call(hwnd, uintptr(msg), wParam, lParam)
-}
-
 // PostQuitMessage makes GetMessage return 0 with the given exit code.
 func PostQuitMessage(code int32) {
 	_, _, _ = procPostQuitMessage.Call(uintptr(code))
@@ -127,38 +117,6 @@ func RegisterWindowMessage(name string) (uint32, error) {
 // SetForegroundWindow brings a window of this process to the front.
 func SetForegroundWindow(hwnd uintptr) {
 	_, _, _ = procSetForegroundWindow.Call(hwnd)
-}
-
-// CreatePopupMenu creates an empty popup menu.
-func CreatePopupMenu() (uintptr, error) {
-	r, _, err := procCreatePopupMenu.Call()
-	if r == 0 {
-		return 0, err
-	}
-	return r, nil
-}
-
-// AppendMenu adds a text item with a command id to a menu.
-func AppendMenu(menu uintptr, flags uint32, id uintptr, text string) error {
-	t, err := windows.UTF16PtrFromString(text)
-	if err != nil {
-		return err
-	}
-	if r, _, err := procAppendMenuW.Call(menu, uintptr(flags), id, uintptr(unsafe.Pointer(t))); r == 0 {
-		return err
-	}
-	return nil
-}
-
-// TrackPopupMenuEx shows a menu at a screen point and, with TpmReturnCmd, returns the chosen id or 0.
-func TrackPopupMenuEx(menu uintptr, flags uint32, x, y int32, hwnd uintptr) uintptr {
-	r, _, _ := procTrackPopupMenuEx.Call(menu, uintptr(flags), uintptr(x), uintptr(y), hwnd, 0)
-	return r
-}
-
-// DestroyMenu frees a menu.
-func DestroyMenu(menu uintptr) {
-	_, _, _ = procDestroyMenu.Call(menu)
 }
 
 // DestroyIcon frees an icon created by LoadIconMetric.

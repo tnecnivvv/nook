@@ -8,7 +8,6 @@ const (
 	WsPopup        = 0x80000000
 	WsExToolWindow = 0x00000080
 
-	WmNull          = 0x0000
 	WmDestroy       = 0x0002
 	WmSettingChange = 0x001A
 	WmContextMenu   = 0x007B
@@ -16,12 +15,6 @@ const (
 	WmDpiChanged    = 0x02E0
 	WmUser          = 0x0400
 	WmApp           = 0x8000
-
-	MfString       = 0x0000
-	TpmRightButton = 0x0002
-	TpmBottomAlign = 0x0020
-	TpmNoNotify    = 0x0080
-	TpmReturnCmd   = 0x0100
 
 	NimAdd        = 0x0
 	NimModify     = 0x1
