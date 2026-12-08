@@ -88,3 +88,82 @@ type NotifyIconData struct {
 	GUIDItem        windows.GUID
 	BalloonIcon     uintptr
 }
+
+// constants for the tray menu popup.
+const (
+	WsExTopmost = 0x00000008
+	WsExLayered = 0x00080000
+
+	WmActivate    = 0x0006
+	WmPaint       = 0x000F
+	WmEraseBkgnd  = 0x0014
+	WmKeyDown     = 0x0100
+	WmTimer       = 0x0113
+	WmMouseMove   = 0x0200
+	WmLButtonDown = 0x0201
+	WmLButtonUp   = 0x0202
+	WmRButtonDown = 0x0204
+	WmRButtonUp   = 0x0205
+	WmMouseLeave  = 0x02A3
+
+	WaInactive = 0
+
+	VkReturn = 0x0D
+	VkEscape = 0x1B
+	VkSpace  = 0x20
+	VkUp     = 0x26
+	VkDown   = 0x28
+
+	SwShow = 5
+
+	SwpNoSize     = 0x0001
+	SwpNoZOrder   = 0x0004
+	SwpNoActivate = 0x0010
+
+	LwaAlpha = 0x2
+	TmeLeave = 0x2
+
+	SpiGetClientAreaAnimation = 0x1042
+	MonitorDefaultToNearest   = 2
+	MdtEffectiveDpi           = 0
+	IdcArrow                  = 32512
+
+	DwmwaTransitionsForceDisabled = 3
+	DwmwaUseImmersiveDarkMode     = 20
+	DwmwaWindowCornerPreference   = 33
+	DwmwaSystemBackdropType       = 38
+	DwmwcpRound                   = 2
+	DwmsbtTransientWindow         = 3
+)
+
+// Rect is the win32 RECT.
+type Rect struct{ Left, Top, Right, Bottom int32 }
+
+// Margins is the dwm MARGINS; -1 on all sides turns the whole window into frame.
+type Margins struct{ Left, Right, Top, Bottom int32 }
+
+// MonitorInfo is the win32 MONITORINFO; Work is the monitor without the taskbar.
+type MonitorInfo struct {
+	Size    uint32
+	Monitor Rect
+	Work    Rect
+	Flags   uint32
+}
+
+// PaintStruct is the win32 PAINTSTRUCT.
+type PaintStruct struct {
+	HDC       uintptr
+	Erase     int32
+	Paint     Rect
+	Restore   int32
+	IncUpdate int32
+	Reserved  [32]byte
+}
+
+// TrackMouseEventData is the win32 TRACKMOUSEEVENT.
+type TrackMouseEventData struct {
+	Size      uint32
+	Flags     uint32
+	HWnd      uintptr
+	HoverTime uint32
+}

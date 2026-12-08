@@ -9,22 +9,35 @@ import (
 var (
 	user32 = windows.NewLazySystemDLL("user32.dll")
 
-	procAppendMenuW            = user32.NewProc("AppendMenuW")
-	procCreatePopupMenu        = user32.NewProc("CreatePopupMenu")
-	procCreateWindowExW        = user32.NewProc("CreateWindowExW")
-	procDefWindowProcW         = user32.NewProc("DefWindowProcW")
-	procDestroyIcon            = user32.NewProc("DestroyIcon")
-	procDestroyMenu            = user32.NewProc("DestroyMenu")
-	procDestroyWindow          = user32.NewProc("DestroyWindow")
-	procDispatchMessageW       = user32.NewProc("DispatchMessageW")
-	procGetMessageW            = user32.NewProc("GetMessageW")
-	procPostMessageW           = user32.NewProc("PostMessageW")
-	procPostQuitMessage        = user32.NewProc("PostQuitMessage")
-	procRegisterClassExW       = user32.NewProc("RegisterClassExW")
-	procRegisterWindowMessageW = user32.NewProc("RegisterWindowMessageW")
-	procSetForegroundWindow    = user32.NewProc("SetForegroundWindow")
-	procTrackPopupMenuEx       = user32.NewProc("TrackPopupMenuEx")
-	procTranslateMessage       = user32.NewProc("TranslateMessage")
+	procAppendMenuW                = user32.NewProc("AppendMenuW")
+	procBeginPaint                 = user32.NewProc("BeginPaint")
+	procCreatePopupMenu            = user32.NewProc("CreatePopupMenu")
+	procCreateWindowExW            = user32.NewProc("CreateWindowExW")
+	procDefWindowProcW             = user32.NewProc("DefWindowProcW")
+	procDestroyIcon                = user32.NewProc("DestroyIcon")
+	procDestroyMenu                = user32.NewProc("DestroyMenu")
+	procDestroyWindow              = user32.NewProc("DestroyWindow")
+	procDispatchMessageW           = user32.NewProc("DispatchMessageW")
+	procEndPaint                   = user32.NewProc("EndPaint")
+	procGetMessageW                = user32.NewProc("GetMessageW")
+	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
+	procInvalidateRect             = user32.NewProc("InvalidateRect")
+	procKillTimer                  = user32.NewProc("KillTimer")
+	procLoadCursorW                = user32.NewProc("LoadCursorW")
+	procMonitorFromPoint           = user32.NewProc("MonitorFromPoint")
+	procPostMessageW               = user32.NewProc("PostMessageW")
+	procPostQuitMessage            = user32.NewProc("PostQuitMessage")
+	procRegisterClassExW           = user32.NewProc("RegisterClassExW")
+	procRegisterWindowMessageW     = user32.NewProc("RegisterWindowMessageW")
+	procSetForegroundWindow        = user32.NewProc("SetForegroundWindow")
+	procSetLayeredWindowAttributes = user32.NewProc("SetLayeredWindowAttributes")
+	procSetTimer                   = user32.NewProc("SetTimer")
+	procSetWindowPos               = user32.NewProc("SetWindowPos")
+	procShowWindow                 = user32.NewProc("ShowWindow")
+	procSystemParametersInfoW      = user32.NewProc("SystemParametersInfoW")
+	procTrackMouseEvent            = user32.NewProc("TrackMouseEvent")
+	procTrackPopupMenuEx           = user32.NewProc("TrackPopupMenuEx")
+	procTranslateMessage           = user32.NewProc("TranslateMessage")
 )
 
 // RegisterClassEx registers a window class and returns its atom.
@@ -151,4 +164,93 @@ func DestroyMenu(menu uintptr) {
 // DestroyIcon frees an icon created by LoadIconMetric.
 func DestroyIcon(icon uintptr) {
 	_, _, _ = procDestroyIcon.Call(icon)
+}
+
+// ShowWindow shows or hides a window.
+func ShowWindow(hwnd uintptr, cmd int32) {
+	_, _, _ = procShowWindow.Call(hwnd, uintptr(cmd))
+}
+
+// SetWindowPos moves, sizes or reorders a window.
+func SetWindowPos(hwnd, after uintptr, x, y, w, h int32, flags uint32) error {
+	if r, _, err := procSetWindowPos.Call(hwnd, after, uintptr(x), uintptr(y), uintptr(w), uintptr(h), uintptr(flags)); r == 0 {
+		return err
+	}
+	return nil
+}
+
+// SetLayeredWindowAttributes sets the opacity of a layered window, 0 is invisible and 255 opaque.
+func SetLayeredWindowAttributes(hwnd uintptr, alpha byte) error {
+	if r, _, err := procSetLayeredWindowAttributes.Call(hwnd, 0, uintptr(alpha), LwaAlpha); r == 0 {
+		return err
+	}
+	return nil
+}
+
+// SetTimer sends the window WM_TIMER with the given id every ms milliseconds.
+func SetTimer(hwnd, id uintptr, ms uint32) error {
+	if r, _, err := procSetTimer.Call(hwnd, id, uintptr(ms), 0); r == 0 {
+		return err
+	}
+	return nil
+}
+
+// KillTimer stops a timer started with SetTimer.
+func KillTimer(hwnd, id uintptr) {
+	_, _, _ = procKillTimer.Call(hwnd, id)
+}
+
+// BeginPaint starts painting in WM_PAINT and validates the window.
+func BeginPaint(hwnd uintptr, ps *PaintStruct) {
+	_, _, _ = procBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(ps)))
+}
+
+// EndPaint ends painting started with BeginPaint.
+func EndPaint(hwnd uintptr, ps *PaintStruct) {
+	_, _, _ = procEndPaint.Call(hwnd, uintptr(unsafe.Pointer(ps)))
+}
+
+// InvalidateRect marks the whole window for repainting.
+func InvalidateRect(hwnd uintptr) {
+	_, _, _ = procInvalidateRect.Call(hwnd, 0, 0)
+}
+
+// TrackMouseEvent asks windows for WM_MOUSELEAVE when the mouse leaves the window.
+func TrackMouseEvent(t *TrackMouseEventData) error {
+	t.Size = uint32(unsafe.Sizeof(*t))
+	if r, _, err := procTrackMouseEvent.Call(uintptr(unsafe.Pointer(t))); r == 0 {
+		return err
+	}
+	return nil
+}
+
+// MonitorFromPoint returns the monitor that contains a screen point.
+func MonitorFromPoint(p Point, flags uint32) uintptr {
+	// Note: the point goes by value in one register, which is how amd64 passes an 8 byte struct.
+	r, _, _ := procMonitorFromPoint.Call(uintptr(uint32(p.X))|uintptr(uint32(p.Y))<<32, uintptr(flags))
+	return r
+}
+
+// GetMonitorInfo fills the size and work area of a monitor.
+func GetMonitorInfo(monitor uintptr, mi *MonitorInfo) error {
+	mi.Size = uint32(unsafe.Sizeof(*mi))
+	if r, _, err := procGetMonitorInfoW.Call(monitor, uintptr(unsafe.Pointer(mi))); r == 0 {
+		return err
+	}
+	return nil
+}
+
+// AnimationsEnabled reports whether "animation effects" is on in the windows settings.
+func AnimationsEnabled() bool {
+	var on int32
+	if r, _, _ := procSystemParametersInfoW.Call(SpiGetClientAreaAnimation, 0, uintptr(unsafe.Pointer(&on)), 0); r == 0 {
+		return true
+	}
+	return on != 0
+}
+
+// LoadCursor returns one of the shared system cursors.
+func LoadCursor(id uintptr) uintptr {
+	r, _, _ := procLoadCursorW.Call(0, id)
+	return r
 }
