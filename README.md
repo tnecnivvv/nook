@@ -12,6 +12,7 @@ Click it and a popup opens with the big icons.
 <br>
 
 ![Status](https://img.shields.io/badge/status-early%20work-9D8CFF?style=flat-square)
+![CI](https://github.com/tnecnivvv/nook/actions/workflows/ci.yml/badge.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%2024H2+-0C0C0C?style=flat-square&logo=windows&logoColor=white)
 ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=flat-square&logo=go&logoColor=white)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-6A4FE0?style=flat-square)
@@ -42,13 +43,15 @@ right there on the home screen. Nook does the same on the real Windows desktop.
 
 ## ✦ Roadmap
 
-- [ ] Base: single instance, tray icon, debug log
-- [ ] Icons read from `.lnk` and `.url` files
+- [x] Base: single instance, tray icon, debug log
+- [x] Icons read from `.lnk` and `.url` files
 - [ ] Stack data with dissolve and uninstall
 - [ ] Tile window on the desktop
 - [ ] Popup with large icons
 - [ ] Creating stacks and drag and drop
 - [ ] Settings and installer
+
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## ✦ Safety first
 
