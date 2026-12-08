@@ -9,9 +9,6 @@ import (
 // mutexName is per user session because of the local prefix.
 const mutexName = `Local\Nook.SingleInstance`
 
-// held keeps the mutex handle open until the process ends, windows then releases it.
-var held windows.Handle
-
 // Acquire reports whether this is the only nook in the session.
 func Acquire() (bool, error) {
 	name, err := windows.UTF16PtrFromString(mutexName)
@@ -26,6 +23,6 @@ func Acquire() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	held = h
+	// the handle stays open until the process ends, then windows releases the mutex.
 	return true, nil
 }
