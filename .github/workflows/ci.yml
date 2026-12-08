@@ -1,0 +1,85 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      # keep lf endings, gofmt lists crlf files as unformatted
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          $files = gofmt -l .
+          if ($files) { $files; throw "gofmt needed" }
+      - name: vet
+        run: go vet ./...
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - name: test
+        run: go test ./...
+      - name: build
+        run: go build -trimpath -ldflags "-H=windowsgui -s -w" -o build/nook.exe ./cmd/nook
+
+  release:
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: check version
+        run: |
+          $want = (Select-String -Path internal/app/version.go -Pattern 'Version = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$want" -ne $env:GITHUB_REF_NAME) { throw "tag $env:GITHUB_REF_NAME does not match version $want" }
+      - name: build
+        run: |
+          $v = $env:GITHUB_REF_NAME.Substring(1)
+          $exe = "nook-$v-windows-amd64.exe"
+          go build -trimpath -ldflags "-H=windowsgui -s -w" -o "build/$exe" ./cmd/nook
+          if ($LASTEXITCODE) { throw "build failed" }
+          $hash = (Get-FileHash "build/$exe" -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD/build/$exe.sha256", "$hash  $exe`n")
+      - name: notes
+        run: |
+          $v = $env:GITHUB_REF_NAME.Substring(1)
+          $lines = Get-Content CHANGELOG.md
+          $start = ($lines | Select-String -Pattern "^## $([regex]::Escape($v))( |$)" | Select-Object -First 1).LineNumber
+          if (-not $start) { throw "no changelog section for $v" }
+          $rest = @($lines | Select-Object -Skip $start)
+          $end = ($rest | Select-String -Pattern '^## ' | Select-Object -First 1).LineNumber
+          if ($end) { $rest = @($rest | Select-Object -First ($end - 1)) }
+          $notes = ($rest -join "`n").Trim()
+          if (-not $notes) { throw "changelog section for $v is empty" }
+          [IO.File]::WriteAllText("$PWD/build/notes.md", "$notes`n")
+      - name: draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = $env:GITHUB_REF_NAME.Substring(1)
+          $exe = "build/nook-$v-windows-amd64.exe"
+          gh release create $env:GITHUB_REF_NAME $exe "$exe.sha256" --repo $env:GITHUB_REPOSITORY --draft --title "Nook $v" --notes-file build/notes.md
+          if ($LASTEXITCODE) { throw "release failed" }
