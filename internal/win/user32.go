@@ -16,12 +16,14 @@ var (
 	procDestroyWindow              = user32.NewProc("DestroyWindow")
 	procDispatchMessageW           = user32.NewProc("DispatchMessageW")
 	procEndPaint                   = user32.NewProc("EndPaint")
+	procFindWindowW                = user32.NewProc("FindWindowW")
 	procGetMessageW                = user32.NewProc("GetMessageW")
 	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
 	procInvalidateRect             = user32.NewProc("InvalidateRect")
 	procKillTimer                  = user32.NewProc("KillTimer")
 	procLoadCursorW                = user32.NewProc("LoadCursorW")
 	procMonitorFromPoint           = user32.NewProc("MonitorFromPoint")
+	procPostMessageW               = user32.NewProc("PostMessageW")
 	procPostQuitMessage            = user32.NewProc("PostQuitMessage")
 	procRegisterClassExW           = user32.NewProc("RegisterClassExW")
 	procRegisterWindowMessageW     = user32.NewProc("RegisterWindowMessageW")
@@ -211,4 +213,22 @@ func AnimationsEnabled() bool {
 func LoadCursor(id uintptr) uintptr {
 	r, _, _ := procLoadCursorW.Call(0, id)
 	return r
+}
+
+// FindWindow returns the top-level window of a class, or 0 if there is none.
+func FindWindow(class string) uintptr {
+	c, err := windows.UTF16PtrFromString(class)
+	if err != nil {
+		return 0
+	}
+	r, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(c)), 0)
+	return r
+}
+
+// PostMessage puts a message in a window's queue and returns without waiting.
+func PostMessage(hwnd uintptr, msg uint32, wParam, lParam uintptr) error {
+	if r, _, err := procPostMessageW.Call(hwnd, uintptr(msg), wParam, lParam); r == 0 {
+		return err
+	}
+	return nil
 }

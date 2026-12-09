@@ -9,6 +9,7 @@ const (
 	WsExToolWindow = 0x00000080
 
 	WmDestroy       = 0x0002
+	WmClose         = 0x0010
 	WmSettingChange = 0x001A
 	WmContextMenu   = 0x007B
 	WmDisplayChange = 0x007E
