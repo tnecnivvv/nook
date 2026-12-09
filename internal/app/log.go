@@ -11,11 +11,10 @@ const maxLogSize = 1 << 20
 
 // OpenLog sends the standard logger to %LOCALAPPDATA%\Nook\debug.log.
 func OpenLog() (*os.File, error) {
-	base, err := os.UserCacheDir()
+	dir, err := DataDir()
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(base, "Nook")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
