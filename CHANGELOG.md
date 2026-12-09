@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-09
+
 ### Added
 
 - Stacks are stored in `%LOCALAPPDATA%\Nook\stacks\`, one folder per stack with the moved shortcuts and a `stack.json`. No UI for them yet.
