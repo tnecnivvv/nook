@@ -45,7 +45,7 @@ right there on the home screen. Nook does the same on the real Windows desktop.
 
 - [x] Base: single instance, tray icon, debug log
 - [x] Icons read from `.lnk` and `.url` files
-- [ ] Stack data with dissolve and uninstall
+- [x] Stack data with dissolve and uninstall
 - [ ] Tile window on the desktop
 - [ ] Popup with large icons
 - [ ] Creating stacks and drag and drop
