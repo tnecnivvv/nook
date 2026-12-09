@@ -54,6 +54,11 @@ func exists(path string) bool {
 	return !errors.Is(err, fs.ErrNotExist)
 }
 
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
 // move moves a file and never replaces an existing one; copy-allowed lets it cross drives, for example to a desktop in onedrive on another drive.
 func move(src, dst string) error {
 	from, err := windows.UTF16PtrFromString(src)
