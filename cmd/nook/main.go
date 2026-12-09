@@ -2,15 +2,21 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"io"
 	"log"
 	"os"
 	"runtime"
+	"time"
+
+	"golang.org/x/sys/windows"
 
 	"nook/internal/app"
 	"nook/internal/msgwin"
 	"nook/internal/stack"
 	"nook/internal/tray"
+	"nook/internal/uninstall"
 	"nook/internal/win"
 )
 
@@ -23,6 +29,11 @@ func init() {
 const hostClass = "Nook.Host"
 
 func main() {
+	uninstallFlag := flag.Bool("uninstall", false, "dissolve all stacks and remove nook's data")
+	flag.Parse()
+	if *uninstallFlag {
+		os.Exit(runUninstall())
+	}
 	os.Exit(run())
 }
 
@@ -86,4 +97,44 @@ func run() int {
 	}
 	log.Print("stopped")
 	return code
+}
+
+// runUninstall writes no log, because debug.log is one of the files it deletes.
+func runUninstall() int {
+	log.SetOutput(io.Discard)
+	if err := app.CloseRunning(hostClass, 5*time.Second); err != nil {
+		return fail(err)
+	}
+	// holding the mutex keeps a new nook from starting while shortcuts move.
+	only, err := app.Acquire()
+	if err != nil {
+		return fail(err)
+	}
+	if !only {
+		return fail(errors.New("nook is still running"))
+	}
+	renames, err := uninstall.Run()
+	if err != nil {
+		return fail(err)
+	}
+	text := "Nook was removed. All shortcuts are back on the desktop."
+	if len(renames) > 0 {
+		text += "\n\nThese names were taken, so the shortcuts got new ones:"
+		for _, r := range renames {
+			text += "\n" + r.Old + " is now " + r.New
+		}
+	}
+	message(text, windows.MB_ICONINFORMATION)
+	return 0
+}
+
+func fail(err error) int {
+	message("Nook could not be removed completely. Shortcuts that did not move back are still in %LOCALAPPDATA%\\Nook\\stacks.\n\n"+err.Error(), windows.MB_ICONERROR)
+	return 1
+}
+
+func message(text string, icon uint32) {
+	t, _ := windows.UTF16PtrFromString(text)
+	c, _ := windows.UTF16PtrFromString("Nook")
+	_, _ = windows.MessageBox(0, t, c, windows.MB_OK|icon)
 }
