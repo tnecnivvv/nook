@@ -62,6 +62,18 @@ Nook moves real shortcuts on a real desktop, so it sticks to three rules:
 2. Shortcuts are moved into the stack, never copied or changed.
 3. Settings only go under HKCU and stack data only into your own profile.
 
+## Download
+
+Grab `nook-<version>-windows-amd64.exe` from [Releases](https://github.com/tnecnivvv/nook/releases).
+
+The exe isn't code-signed, so Windows may show "Windows protected your PC" on the first start.
+Click "More info", then "Run anyway". Each release also has a `.sha256` file to check the
+download against:
+
+```powershell
+(Get-FileHash .\nook-0.3.0-windows-amd64.exe -Algorithm SHA256).Hash
+```
+
 ## Building from source
 
 You need [Go 1.27](https://go.dev/dl/) or newer. No C compiler needed.

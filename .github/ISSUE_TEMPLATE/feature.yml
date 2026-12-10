@@ -1,0 +1,11 @@
+name: Feature
+description: An idea for Nook
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea
+      description: What should Nook do, and when would you use it?
+    validations:
+      required: true
