@@ -1,0 +1,170 @@
+package tile
+
+import (
+	"log"
+
+	"golang.org/x/sys/windows"
+
+	"nook/internal/desktop"
+	"nook/internal/win"
+)
+
+// layoutTimer is the id of the timer on the hidden window that checks the icon size while the desktop is in front.
+const (
+	layoutTimer   = 1
+	layoutCheckMs = 1000
+)
+
+var (
+	// active is the manager the hook callback reports to; there is one per process.
+	active *Manager
+	// hookProc is created once, because go allows only a limited number of callbacks.
+	hookProc = windows.NewCallback(winEvent)
+)
+
+// winEvent gets the events of both hooks through the message loop.
+func winEvent(hook, event, hwnd, object, child, thread, time uintptr) uintptr {
+	m := active
+	if m == nil {
+		return 0
+	}
+	switch uint32(event) {
+	case win.EventSystemForeground:
+		m.foreground(hwnd)
+	case win.EventObjectShow, win.EventObjectHide:
+		if hwnd != 0 && hwnd == m.listView && int32(object) == win.ObjIdWindow {
+			m.setIconsShown(uint32(event) == win.EventObjectShow)
+		}
+	}
+	return 0
+}
+
+// attach finds explorer's desktop icons, hooks the events of the foreground window and of explorer showing or hiding windows, and handles the window in front now; it runs at start and after explorer restarts.
+func (m *Manager) attach() {
+	unhook(&m.showHook)
+	m.listView = desktop.ListView()
+	var err error
+	if m.fgHook == 0 {
+		if m.fgHook, err = win.SetWinEventHook(win.EventSystemForeground, win.EventSystemForeground, hookProc, 0, win.WinEventOutOfContext|win.WinEventSkipOwnProcess); err != nil {
+			log.Printf("tiles foreground hook: %v", err)
+		}
+	}
+	var pid uint32
+	if shell := windows.GetShellWindow(); shell != 0 {
+		if _, err := windows.GetWindowThreadProcessId(shell, &pid); err != nil {
+			log.Printf("tiles explorer process: %v", err)
+		}
+	}
+	if pid != 0 {
+		if m.showHook, err = win.SetWinEventHook(win.EventObjectShow, win.EventObjectHide, hookProc, pid, win.WinEventOutOfContext); err != nil {
+			log.Printf("tiles show hook: %v", err)
+		}
+	}
+	m.setIconsShown(m.listView == 0 || windows.IsWindowVisible(windows.HWND(m.listView)))
+	m.foreground(uintptr(windows.GetForegroundWindow()))
+}
+
+// unhook removes a hook and clears its handle.
+func unhook(h *uintptr) {
+	if *h != 0 {
+		win.UnhookWinEvent(*h)
+		*h = 0
+	}
+}
+
+// setIconsShown shows or hides all tiles together with the desktop icons.
+func (m *Manager) setIconsShown(on bool) {
+	m.iconsShown = on
+	for _, t := range m.tiles {
+		t.setVisible(on)
+	}
+}
+
+// foreground watches the icon size while the desktop is in front, raises the tiles while "show desktop" covers them and puts them back at the bottom once another window comes to the front.
+func (m *Manager) foreground(hwnd uintptr) {
+	desk := isDesktop(hwnd)
+	m.watchLayout(desk)
+	switch {
+	case desk && !m.raised && m.covered(hwnd):
+		m.setRaised(true)
+	case !desk && m.raised:
+		m.setRaised(false)
+	}
+}
+
+// watchLayout starts or stops the timer that checks the icon size; the view menu and ctrl with the mouse wheel change it only while the desktop is in front.
+func (m *Manager) watchLayout(on bool) {
+	if on == m.watching {
+		return
+	}
+	m.watching = on
+	if !on {
+		win.KillTimer(m.host, layoutTimer)
+		return
+	}
+	if err := win.SetTimer(m.host, layoutTimer, layoutCheckMs); err != nil {
+		log.Printf("tiles layout timer: %v", err)
+		m.watching = false
+	}
+}
+
+// checkLayout reads the icon size and the grid cell and places all tiles again when one of them changed; it logs no errors, because it runs every second while the desktop is in front.
+func (m *Manager) checkLayout() {
+	// com handles window messages while it waits for explorer, so a slow explorer would start reads inside reads.
+	if m.busy {
+		return
+	}
+	m.busy = true
+	g, err := desktop.ReadSize()
+	m.busy = false
+	if err != nil || (float64(g.Icon) == m.lay.icon && g.Cell == m.lay.cell) {
+		return
+	}
+	m.placeAll()
+}
+
+// isDesktop reports whether hwnd is one of explorer's desktop windows.
+func isDesktop(hwnd uintptr) bool {
+	c := className(hwnd)
+	return c == "Progman" || c == "WorkerW"
+}
+
+// covered reports whether desk lies above the tiles in the z-order, which is what "show desktop" does to them.
+func (m *Manager) covered(desk uintptr) bool {
+	if len(m.tiles) == 0 {
+		return false
+	}
+	for w := win.GetWindow(m.tiles[0].hwnd, win.GwHwndPrev); w != 0; w = win.GetWindow(w, win.GwHwndPrev) {
+		if w == desk {
+			return true
+		}
+	}
+	return false
+}
+
+// setRaised moves all tiles to the top of the z-order or back to the bottom; windows moves each label along, because it is owned by its tile.
+func (m *Manager) setRaised(on bool) {
+	m.raised = on
+	for _, t := range m.tiles {
+		if err := win.SetWindowPos(t.hwnd, m.zAfter(), 0, 0, 0, 0, win.SwpNoMove|win.SwpNoSize|win.SwpNoActivate); err != nil {
+			log.Printf("tile %s z-order: %v", t.stack.ID, err)
+		}
+	}
+}
+
+// zAfter is the z-order place for all tiles: topmost while "show desktop" is on, else the bottom, which loses topmost too.
+func (m *Manager) zAfter() uintptr {
+	if m.raised {
+		return win.HwndTopmost
+	}
+	return win.HwndBottom
+}
+
+func className(hwnd uintptr) string {
+	var buf [64]uint16
+	n, err := windows.GetClassName(windows.HWND(hwnd), &buf[0], int32(len(buf)))
+	if err != nil {
+		return ""
+	}
+	return windows.UTF16ToString(buf[:n])
+}

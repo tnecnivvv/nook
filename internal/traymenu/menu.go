@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"nook/internal/d2d"
+	"nook/internal/theme"
 	"nook/internal/win"
 )
 
@@ -101,7 +102,7 @@ func (m *Menu) Close() {
 }
 
 func (m *Menu) open(anchorX, anchorY int32, keyboard bool) error {
-	m.dark = isDark()
+	m.dark = theme.IsDark()
 	m.animate = win.AnimationsEnabled()
 	m.hover, m.pressed, m.focus, m.tracking = false, false, keyboard, false
 	if err := m.place(anchorX, anchorY); err != nil {

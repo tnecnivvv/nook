@@ -130,6 +130,48 @@ const (
 	DwmsbtTransientWindow         = 3
 )
 
+// constants for the desktop tiles.
+const (
+	WsExTransparent = 0x00000020
+	WsExNoActivate  = 0x08000000
+
+	WmMouseActivate     = 0x0021
+	WmWindowPosChanging = 0x0046
+	WmNcActivate        = 0x0086
+	WmCaptureChanged    = 0x0215
+
+	MaNoActivate = 3
+
+	SwHide = 0
+
+	SwpNoMove     = 0x0002
+	SwpShowWindow = 0x0040
+
+	HwndBottom  = 1
+	HwndTopmost = ^uintptr(0)
+
+	GwHwndPrev = 3
+
+	SmCxDrag = 68
+	SmCyDrag = 69
+
+	SpiSetWorkArea = 0x002F
+
+	EventSystemForeground  = 0x0003
+	EventObjectShow        = 0x8002
+	EventObjectHide        = 0x8003
+	WinEventOutOfContext   = 0x0000
+	WinEventSkipOwnProcess = 0x0002
+	ObjIdWindow            = 0
+
+	MonitorInfoFPrimary = 1
+
+	ulwAlpha   = 0x2
+	acSrcAlpha = 0x1
+
+	spiGetIconTitleLogFont = 0x001F
+)
+
 // Rect is the win32 RECT.
 type Rect struct{ Left, Top, Right, Bottom int32 }
 
@@ -142,6 +184,19 @@ type MonitorInfo struct {
 	Monitor Rect
 	Work    Rect
 	Flags   uint32
+}
+
+// MonitorInfoEx is the win32 MONITORINFOEXW; Device is the monitor's name such as \\.\DISPLAY1.
+type MonitorInfoEx struct {
+	MonitorInfo
+	Device [32]uint16
+}
+
+// WindowPos is the win32 WINDOWPOS that WM_WINDOWPOSCHANGING points to.
+type WindowPos struct {
+	HWnd, InsertAfter uintptr
+	X, Y, CX, CY      int32
+	Flags             uint32
 }
 
 // PaintStruct is the win32 PAINTSTRUCT.
@@ -178,4 +233,17 @@ type bitmapInfo struct {
 	XPelsPerMeter, YPelsPerMeter int32
 	ClrUsed, ClrImportant        uint32
 	Colors                       [1]uint32
+}
+
+// blendFunction is the win32 BLENDFUNCTION.
+type blendFunction struct {
+	Op, Flags, Alpha, Format byte
+}
+
+// logFont is the win32 LOGFONTW; a negative height is the size of the font without its line gap.
+type logFont struct {
+	Height, Width, Escapement, Orientation, Weight int32
+	Italic, Underline, StrikeOut, CharSet          byte
+	OutPrecision, ClipPrecision, Quality, Pitch    byte
+	FaceName                                       [32]uint16
 }

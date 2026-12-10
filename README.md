@@ -22,46 +22,47 @@ Click it and a popup opens with the big icons.
 <br>
 
 > [!NOTE]
-> Nook is in early development and nothing is usable yet. The list below is what 1.0 is going to do.
+> Nook is early work. Tiles already show up on the desktop, but you can't create or open a stack yet.
+> The list below is what 1.0 will do.
 
-## ✦ Why
+## Why
 
-The desktop is where shortcuts pile up. Folders hide them behind a window, and the start
-menu is one more click away. On the iPhone you just drop apps into a folder and they stay
-right there on the home screen. Nook does the same on the real Windows desktop.
+Shortcuts pile up on the desktop. A folder hides them behind a window, and the Start menu is one
+more click away. On an iPhone you drop apps into a folder and the folder stays on the home screen.
+Nook does that on the Windows desktop.
 
-## ✦ Planned for 1.0
+## Planned for 1.0
 
-- 🗂️ **Stacks on the desktop**: a stack holds your `.lnk` and `.url` shortcuts and sits on the desktop behind all windows.
-- 🪟 **Glass tiles**: each stack is a small tile with mini icons, in Acrylic or Mica, rounded like Windows 11.
-- 🖱️ **One click**: click a tile and a glass popup opens with large icons. Click an icon to start it.
-- ➕ **New stack**: right-click the empty desktop and pick "New stack", then drag shortcuts onto it.
-- ↩️ **Undo everything**: dissolve a stack and its shortcuts go back to the desktop. Uninstalling puts everything back too.
-- 🧹 **Leaves Windows alone**: no explorer hooks, no services, registry entries only under your own user (HKCU).
-- 🪶 **Small and native**: one exe written in Go with plain Win32 and DWM. No runtime, no web view, low RAM and CPU while idle.
-- 🔔 **Tray icon**: Nook runs in the background with an icon in the tray and quits from there.
+- A stack holds `.lnk` and `.url` shortcuts and sits on the desktop behind all windows, in the same grid as your icons.
+- Each stack is a small glass tile with mini icons, in Acrylic or Mica, with round corners like the rest of Windows 11.
+- Clicking a tile opens a glass popup with large icons. Clicking an icon starts it.
+- To make a stack, right-click the empty desktop, pick "New stack" and drag shortcuts onto it.
+- Dissolving a stack puts its shortcuts back on the desktop. Uninstalling does that for every stack.
+- Nothing runs inside explorer, there's no service, and registry entries only go under your own user (HKCU).
+- One exe written in Go with plain Win32 and DWM, no runtime or web view. Low RAM and CPU while idle.
+- Nook runs in the background with a tray icon, and you quit it from there.
 
-## ✦ Roadmap
+## Roadmap
 
 - [x] Base: single instance, tray icon, debug log
 - [x] Icons read from `.lnk` and `.url` files
 - [x] Stack data with dissolve and uninstall
-- [ ] Tile window on the desktop
+- [x] Tile window on the desktop
 - [ ] Popup with large icons
 - [ ] Creating stacks and drag and drop
 - [ ] Settings and installer
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
-## ✦ Safety first
+## Safety
 
-Nook moves real shortcuts on a real desktop, so it follows a few rules:
+Nook moves real shortcuts on a real desktop, so it sticks to three rules:
 
-1. **Undo first**: dissolving a stack and uninstalling are built before anything else touches your shortcuts.
-2. **Originals stay originals**: shortcuts are moved into the stack, not copied or changed.
-3. **Only your user**: settings only under HKCU, stack data only in your own profile.
+1. Undo came first. Dissolving a stack and uninstalling worked before anything else touched your shortcuts.
+2. Shortcuts are moved into the stack, never copied or changed.
+3. Settings only go under HKCU and stack data only into your own profile.
 
-## ✦ Building from source
+## Building from source
 
 You need [Go 1.27](https://go.dev/dl/) or newer. No C compiler needed.
 
@@ -78,7 +79,7 @@ cd cmd\nook
 go-winres make --arch amd64
 ```
 
-## ✦ License
+## License
 
 Released under the [GNU Affero General Public License v3.0](LICENSE).
 

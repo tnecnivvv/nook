@@ -3,7 +3,18 @@
 Notable changes to Nook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.3.0 - 2026-12-10
+
+### Added
+
+- Every stack shows up on the desktop as a glass tile behind all windows, the size of a desktop icon, with the icons of its first nine shortcuts and its name below in the same font as icon names.
+- New tiles go into the first free cell of the desktop icon grid, starting at the top right. They follow the icon size when it changes in the View menu or with Ctrl and the mouse wheel.
+- Tiles can be dragged and snap into the nearest free cell of the icon grid when dropped, on every monitor. The position is saved per monitor and kept across restarts, monitor changes and scaling changes.
+- Tiles stay visible after Win+D and explorer restarts, follow the light or dark app theme and hide together with the desktop icons.
+
+### Changed
+
+- `stack.json` is now version 2 and stores the tile position. Nook 0.2.0 can't read it.
 
 ## 0.2.0 - 2026-12-09
 

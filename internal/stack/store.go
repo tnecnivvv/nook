@@ -13,7 +13,7 @@ const (
 	jsonName      = "stack.json"
 	jsonTmp       = "stack.json.tmp"
 	itemsDir      = "items"
-	formatVersion = 1
+	formatVersion = 2
 )
 
 var (
@@ -25,6 +25,7 @@ var (
 type file struct {
 	Version int    `json:"version"`
 	Name    string `json:"name"`
+	Pos     *Pos   `json:"pos,omitempty"`
 	Items   []Item `json:"items"`
 }
 
@@ -49,7 +50,7 @@ func (s *Stack) save() error {
 	if items == nil {
 		items = []Item{}
 	}
-	data, err := json.MarshalIndent(file{Version: formatVersion, Name: s.Name, Items: items}, "", "  ")
+	data, err := json.MarshalIndent(file{Version: formatVersion, Name: s.Name, Pos: s.Pos, Items: items}, "", "  ")
 	if err != nil {
 		return err
 	}
