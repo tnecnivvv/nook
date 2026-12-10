@@ -94,12 +94,12 @@ func TestSpots(t *testing.T) {
 		{ID: "a0", Name: "Games"},
 		{ID: "e5", Name: "Zed", Pos: &stack.Pos{Monitor: monA.name, X: 1813, Y: 104}},
 	}
-	// the icon takes the first cell and e5 the second, so the free stacks start in the third.
+	// the icon takes the first cell and e5 the second, so the free stacks start in the third; d4 snaps into a cell on its 150 % monitor.
 	want := []spot{
 		{x: 1813, y: 398, dpi: 96},
 		{x: 1813, y: 496, dpi: 96},
 		{x: 1813, y: 202, dpi: 96},
-		{x: 2070, y: 75, dpi: 144},
+		{x: 2053, y: 8, dpi: 144, pos: &stack.Pos{Monitor: monB.name, X: 89, Y: 5}},
 		{x: 1813, y: 300, dpi: 96},
 		{x: 1813, y: 104, dpi: 96},
 	}
@@ -164,6 +164,79 @@ func TestLabelRect(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := labelRect(tt.x, tt.y, tt.size, tt.dpi, tt.w, tt.h); got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSpotsSnap(t *testing.T) {
+	// the icon takes the top right cell, x 1813, y 6.
+	lay := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 1813, Y: 2}}}, monA)
+	small := monitor{name: `\\.\DISPLAY9`, work: win.Rect{Right: 100, Bottom: 130}, dpi: 96, primary: true}
+	at := func(mon string, x, y int) *stack.Pos { return &stack.Pos{Monitor: mon, X: x, Y: y} }
+	tests := []struct {
+		name string
+		pos  []*stack.Pos
+		mons []monitor
+		lay  layout
+		want []spot
+	}{
+		{"off the grid: nearest cell, saved", []*stack.Pos{at(monA.name, 1700, 200)}, mons, lay,
+			[]spot{{x: 1663, y: 202, dpi: 96, pos: at(monA.name, 1663, 202)}}},
+		{"in its cell: stays, not saved", []*stack.Pos{at(monA.name, 1738, 202)}, mons, lay,
+			[]spot{{x: 1738, y: 202, dpi: 96}}},
+		{"on an icon: next cell", []*stack.Pos{at(monA.name, 1813, 6)}, mons, lay,
+			[]spot{{x: 1738, y: 6, dpi: 96, pos: at(monA.name, 1738, 6)}}},
+		{"two on one cell: the one in it keeps it", []*stack.Pos{at(monA.name, 1745, 210), at(monA.name, 1738, 202)}, mons, lay,
+			[]spot{{x: 1813, y: 202, dpi: 96, pos: at(monA.name, 1813, 202)}, {x: 1738, y: 202, dpi: 96}}},
+		{"monitor gone: snaps on the primary, keeps the saved monitor", []*stack.Pos{at(`\.\DISPLAY3`, 1700, 200)}, mons, lay,
+			[]spot{{x: 1663, y: 202, dpi: 96}}},
+		{"no free cell: stays where it was saved", []*stack.Pos{at(small.name, 20, 20)}, []monitor{small},
+			newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 13, Y: 2}}}, small),
+			[]spot{{x: 20, y: 20, dpi: 96}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stacks := make([]*stack.Stack, len(tt.pos))
+			for i, p := range tt.pos {
+				stacks[i] = &stack.Stack{ID: string(rune('a' + i)), Pos: p}
+			}
+			if got := spots(stacks, tt.mons, tt.lay); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSnap(t *testing.T) {
+	// the icon takes the top right cell of monA; tiles there sit at x 13 + 75 * column and y 6 + 98 * row.
+	lay := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 1813, Y: 2}}}, monA)
+	// one more icon on monB lines up the grid there.
+	layB := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 1813, Y: 2}, {X: 2100, Y: 50}}}, monA)
+	tiny := monitor{work: win.Rect{Right: 60, Bottom: 60}, dpi: 96, primary: true}
+	tests := []struct {
+		name   string
+		center win.Point
+		mon    monitor
+		lay    layout
+		taken  []win.Point
+		want   win.Point
+		ok     bool
+	}{
+		{"center in a free cell", win.Point{X: 1754, Y: 224}, monA, lay, nil, win.Point{X: 1738, Y: 202}, true},
+		{"cell taken by a tile: nearest neighbor", win.Point{X: 1754, Y: 224}, monA, lay, []win.Point{{X: 1762, Y: 226}}, win.Point{X: 1663, Y: 202}, true},
+		{"on an icon: next cell", win.Point{X: 1844, Y: 34}, monA, lay, nil, win.Point{X: 1738, Y: 6}, true},
+		{"between two cells: the nearer one", win.Point{X: 1724, Y: 30}, monA, lay, nil, win.Point{X: 1663, Y: 6}, true},
+		{"below the last whole row: last row", win.Point{X: 1762, Y: 1024}, monA, lay, nil, win.Point{X: 1738, Y: 888}, true},
+		{"150 % monitor without icons", win.Point{X: 2106, Y: 111}, monB, lay, nil, win.Point{X: 2053, Y: 8}, true},
+		{"150 % monitor, grid through its icon, icon cell taken", win.Point{X: 2186, Y: 96}, monB, layB, nil, win.Point{X: 2213, Y: 56}, true},
+		{"work area smaller than a cell", win.Point{X: 30, Y: 30}, tiny, newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}}, tiny), nil, win.Point{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := snap(tt.center, tt.mon, tt.lay, tt.taken)
+			if got != tt.want || ok != tt.ok {
+				t.Errorf("got %v, %v, want %v, %v", got, ok, tt.want, tt.ok)
 			}
 		})
 	}

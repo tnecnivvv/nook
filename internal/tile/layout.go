@@ -22,6 +22,7 @@ type layout struct {
 	icon   float64     // edge of a tile in dip, the size of the desktop icons
 	label  float64     // width of a label in dip, the width of a grid cell
 	cell   win.Point   // width and height of a grid cell in pixels of the primary monitor
+	dpi    uint32      // dpi of the primary monitor
 	origin win.Point   // one grid point in screen pixels: the left edge of an icon image and the top of its cell
 	icons  []win.Point // grid points of the desktop icons in screen pixels
 }
@@ -39,7 +40,7 @@ func readLayout(p monitor) layout {
 // newLayout turns explorer's grid into a layout for the primary monitor p; without icons the grid starts at the top left of p's work area like explorer's first icon.
 // Note: the origin comes from the first icon, so an icon off the grid, possible with "align icons to grid" off, moves the grid of all tiles.
 func newLayout(g desktop.Grid, p monitor) layout {
-	l := layout{icon: float64(g.Icon), label: float64(g.Cell.X) * 96 / float64(p.dpi), cell: g.Cell, icons: g.Icons}
+	l := layout{icon: float64(g.Icon), label: float64(g.Cell.X) * 96 / float64(p.dpi), cell: g.Cell, dpi: p.dpi, icons: g.Icons}
 	if len(g.Icons) > 0 {
 		l.origin = g.Icons[0]
 	} else {

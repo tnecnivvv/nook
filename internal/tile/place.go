@@ -1,6 +1,7 @@
 package tile
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strings"
@@ -27,23 +28,39 @@ type monitor struct {
 type spot struct {
 	x, y int32
 	dpi  uint32
+	pos  *stack.Pos // position to save because the tile snapped away from its saved one, or nil
 }
 
-// spots returns a spot for every stack in the same order: saved positions where they were, all others in the first free grid cells of the primary monitor.
+// spots returns a spot for every stack in the same order: saved positions snap to the nearest free grid cell of their monitor, all others go to the first free grid cells of the primary monitor.
 func spots(stacks []*stack.Stack, mons []monitor, lay layout) []spot {
 	out := make([]spot, len(stacks))
-	var free []int
-	// centers of the tiles that have their place already.
-	var taken []win.Point
+	on := make([]monitor, len(stacks))
+	off := make([]int64, len(stacks))
+	var free, fixed []int
 	for i, s := range stacks {
 		if s.Pos == nil {
 			free = append(free, i)
 			continue
 		}
 		x, y, m := saved(*s.Pos, mons, lay.icon)
-		out[i] = spot{x: x, y: y, dpi: m.dpi}
-		half := px(lay.icon, m.dpi) / 2
-		taken = append(taken, win.Point{X: x + half, Y: y + half})
+		out[i], on[i] = spot{x: x, y: y, dpi: m.dpi}, m
+		_, off[i], _ = rasterOf(m, lay).nearest(out[i].center(lay), nil)
+		fixed = append(fixed, i)
+	}
+	// the tile nearest to a cell snaps first, so a tile that already sits in its cell keeps it.
+	slices.SortStableFunc(fixed, func(a, b int) int { return cmp.Compare(off[a], off[b]) })
+	// centers of the tiles that have their place already.
+	var taken []win.Point
+	for _, i := range fixed {
+		m := on[i]
+		if to, ok := snap(out[i].center(lay), m, lay, taken); ok {
+			out[i].x, out[i].y = to.X, to.Y
+			// a tile on the primary monitor in place of its gone monitor keeps the saved monitor, so it goes back when that monitor returns.
+			if p := toPos(to.X, to.Y, m); m.name == stacks[i].Pos.Monitor && p != *stacks[i].Pos {
+				out[i].pos = &p
+			}
+		}
+		taken = append(taken, out[i].center(lay))
 	}
 	slices.SortStableFunc(free, func(a, b int) int { return compareStacks(stacks[a], stacks[b]) })
 	p := primary(mons)
@@ -51,6 +68,19 @@ func spots(stacks []*stack.Stack, mons []monitor, lay layout) []spot {
 		out[free[j]] = spot{x: pt.X, y: pt.Y, dpi: p.dpi}
 	}
 	return out
+}
+
+// center returns the center of a tile at s.
+func (s spot) center(lay layout) win.Point {
+	half := px(lay.icon, s.dpi) / 2
+	return win.Point{X: s.x + half, Y: s.y + half}
+}
+
+// snap returns the top left of the free grid cell on m nearest to a tile centered at c; a cell is free when neither the center of an icon nor a point of taken lies in it, and ok is false when no cell is free.
+func snap(c win.Point, m monitor, lay layout, taken []win.Point) (win.Point, bool) {
+	r := rasterOf(m, lay)
+	to, _, ok := r.nearest(c, r.used(lay.icons, taken))
+	return to, ok
 }
 
 // primary returns the primary monitor, or the first one when none is marked.
@@ -78,26 +108,12 @@ func saved(p stack.Pos, mons []monitor, icon float64) (int32, int32, monitor) {
 
 // freeSpots returns the top left of n tiles in the first free grid cells of the primary monitor p, from the top right corner down the column, then one column to the left; a cell is free when neither the center of an icon nor a point of taken lies in it, and it counts only when it lies fully in the work area.
 func freeSpots(n int, p monitor, lay layout, taken []win.Point) []win.Point {
-	size := px(lay.icon, p.dpi)
-	cw, ch := lay.cell.X, lay.cell.Y
-	// left and top edge of the cell that holds the origin; cell (c, r) starts c cells right and r cells below it.
-	left0, top0 := lay.origin.X-(cw-size)/2, lay.origin.Y
-	used := map[win.Point]bool{}
-	mark := func(pt win.Point) { used[win.Point{X: floorDiv(pt.X-left0, cw), Y: floorDiv(pt.Y-top0, ch)}] = true }
-	for _, g := range lay.icons {
-		mark(win.Point{X: g.X + size/2, Y: g.Y + px(imageTop, p.dpi) + size/2})
-	}
-	for _, t := range taken {
-		mark(t)
-	}
-	right := floorDiv(p.work.Right-left0, cw) - 1
-	left := ceilDiv(p.work.Left-left0, cw)
-	first := ceilDiv(p.work.Top-top0, ch)
-	last := floorDiv(p.work.Bottom-top0, ch) - 1
+	r := rasterOf(p, lay)
+	used := r.used(lay.icons, taken)
 	var cells []win.Point
-	for c := right; c >= left && len(cells) < n; c-- {
-		for r := first; r <= last && len(cells) < n; r++ {
-			if k := (win.Point{X: c, Y: r}); !used[k] {
+	for c := r.last.X; c >= r.first.X && len(cells) < n; c-- {
+		for row := r.first.Y; row <= r.last.Y && len(cells) < n; row++ {
+			if k := (win.Point{X: c, Y: row}); !used[k] {
 				cells = append(cells, k)
 			}
 		}
@@ -105,11 +121,12 @@ func freeSpots(n int, p monitor, lay layout, taken []win.Point) []win.Point {
 	pts := make([]win.Point, n)
 	for i := range pts {
 		// with no free cell left, the tile goes to the first cell and covers what lies there.
-		k := win.Point{X: right, Y: first}
+		k := win.Point{X: r.last.X, Y: r.first.Y}
 		if i < len(cells) {
 			k = cells[i]
 		}
-		pts[i].X, pts[i].Y = clamp(lay.origin.X+k.X*cw, top0+k.Y*ch+px(imageTop, p.dpi), size, p.work)
+		at := r.at(k)
+		pts[i].X, pts[i].Y = clamp(at.X, at.Y, r.size, p.work)
 	}
 	return pts
 }

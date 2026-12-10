@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"nook/internal/d2d"
+	"nook/internal/desktop"
 	"nook/internal/stack"
 	"nook/internal/theme"
 	"nook/internal/win"
@@ -41,6 +42,11 @@ func New(instance uintptr, stacks []*stack.Stack) (*Manager, error) {
 	}
 	m.lay = readLayout(p)
 	for i, at := range spots(stacks, mons, m.lay) {
+		if at.pos != nil {
+			if err := stacks[i].SetPos(*at.pos); err != nil {
+				log.Printf("tile %s save position: %v", stacks[i].ID, err)
+			}
+		}
 		t, err := m.newTile(stacks[i], at)
 		if err != nil {
 			log.Printf("tile %s: %v", stacks[i].ID, err)
@@ -49,6 +55,32 @@ func New(instance uintptr, stacks []*stack.Stack) (*Manager, error) {
 		m.tiles = append(m.tiles, t)
 	}
 	return m, nil
+}
+
+// readIcons reads the desktop icons again, so a drop sees icons moved since the last read; on an error it keeps the last grid.
+// Note: a new icon size or spacing also keeps the last grid, because the tiles are still sized for it.
+func (m *Manager) readIcons(p monitor) {
+	g, err := desktop.Read()
+	if err != nil {
+		log.Printf("tiles desktop grid: %v", err)
+		return
+	}
+	if float64(g.Icon) != m.lay.icon || g.Cell != m.lay.cell {
+		return
+	}
+	m.lay = newLayout(g, p)
+}
+
+// centers returns the center of every tile but skip, at the end of its slide for a sliding tile.
+func (m *Manager) centers(skip *Tile) []win.Point {
+	var out []win.Point
+	for _, t := range m.tiles {
+		if t != skip {
+			h := t.home()
+			out = append(out, win.Point{X: h.X + t.size/2, Y: h.Y + t.size/2})
+		}
+	}
+	return out
 }
 
 // Close destroys all tiles and frees the graphics; it does nothing on a nil manager.

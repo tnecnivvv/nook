@@ -111,6 +111,11 @@ func tileWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case win.WmCaptureChanged:
 		t.captureLost()
 		return 0
+	case win.WmTimer:
+		if wParam == slideTimer {
+			t.step()
+		}
+		return 0
 	case win.WmDpiChanged:
 		t.dpiChanged(uint32(wParam&0xFFFF), win.RectAt(lParam))
 		return 0

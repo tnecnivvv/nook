@@ -20,11 +20,11 @@ func TestNewLayout(t *testing.T) {
 		want layout
 	}{
 		{"origin from the first icon", desktop.Grid{Icon: 48, Cell: win.Point{X: 93, Y: 122}, Icons: icons}, monV,
-			layout{icon: 48, label: 74.4, cell: win.Point{X: 93, Y: 122}, origin: win.Point{X: 2248, Y: 2}, icons: icons}},
+			layout{icon: 48, label: 74.4, cell: win.Point{X: 93, Y: 122}, dpi: 120, origin: win.Point{X: 2248, Y: 2}, icons: icons}},
 		{"no icons, 125 %", desktop.Grid{Icon: 48, Cell: win.Point{X: 93, Y: 122}}, monV,
-			layout{icon: 48, label: 74.4, cell: win.Point{X: 93, Y: 122}, origin: win.Point{X: 16, Y: 2}}},
+			layout{icon: 48, label: 74.4, cell: win.Point{X: 93, Y: 122}, dpi: 120, origin: win.Point{X: 16, Y: 2}}},
 		{"no icons, taskbar at the top", desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}}, monitor{work: win.Rect{Top: 48, Right: 1920, Bottom: 1080}, dpi: 96},
-			layout{icon: 48, label: 75, cell: win.Point{X: 75, Y: 98}, origin: win.Point{X: 13, Y: 50}}},
+			layout{icon: 48, label: 75, cell: win.Point{X: 75, Y: 98}, dpi: 96, origin: win.Point{X: 13, Y: 50}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

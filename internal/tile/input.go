@@ -31,7 +31,8 @@ func (t *Tile) mouseMove() {
 			return
 		}
 		t.dragging = true
-		t.grab = newGrab(t.down, win.Point{X: t.x, Y: t.y}, t.size)
+		t.from = win.Point{X: t.x, Y: t.y}
+		t.grab = newGrab(t.down, t.from, t.size)
 	}
 	p := t.grab.topLeft(cur, t.size)
 	t.move(p.X, p.Y)
@@ -42,8 +43,9 @@ func (t *Tile) mouseLeave() {
 	win.InvalidateRect(t.hwnd)
 }
 
-// mouseDown takes the mouse, so the tile keeps getting its moves while dragging.
+// mouseDown ends a running slide in its cell and takes the mouse, so the tile keeps getting its moves while dragging.
 func (t *Tile) mouseDown() {
+	t.endSlide()
 	cur, err := win.GetCursorPos()
 	if err != nil {
 		return
@@ -68,7 +70,7 @@ func (t *Tile) mouseUp() {
 	win.InvalidateRect(t.hwnd)
 }
 
-// captureLost ends a press or drag when another window took the mouse, keeping the tile where it is.
+// captureLost ends a press or drag when another window took the mouse; a drag snaps like a drop.
 func (t *Tile) captureLost() {
 	if !t.pressed {
 		return
@@ -81,16 +83,29 @@ func (t *Tile) captureLost() {
 	win.InvalidateRect(t.hwnd)
 }
 
-// drop pulls the tile fully into the work area of the monitor under its center and saves the position.
+// drop slides the tile into the free grid cell nearest to its center on the monitor under that center and saves the cell; with no free cell it slides back to where the drag began and saves nothing.
 func (t *Tile) drop() {
-	m, err := monitorAt(win.Point{X: t.x + t.size/2, Y: t.y + t.size/2})
+	c := win.Point{X: t.x + t.size/2, Y: t.y + t.size/2}
+	mons, err := monitors()
 	if err != nil {
 		log.Printf("tile %s drop: %v", t.stack.ID, err)
+		t.slide(t.from)
 		return
 	}
-	x, y := clamp(t.x, t.y, t.size, m.work)
-	t.move(x, y)
-	if err := t.stack.SetPos(toPos(x, y, m)); err != nil {
+	t.m.readIcons(primary(mons))
+	m, err := monitorAt(c)
+	if err != nil {
+		log.Printf("tile %s drop: %v", t.stack.ID, err)
+		t.slide(t.from)
+		return
+	}
+	to, ok := snap(c, m, t.m.lay, t.m.centers(t))
+	if !ok {
+		t.slide(t.from)
+		return
+	}
+	t.slide(to)
+	if err := t.stack.SetPos(toPos(to.X, to.Y, m)); err != nil {
 		log.Printf("tile %s save position: %v", t.stack.ID, err)
 	}
 }

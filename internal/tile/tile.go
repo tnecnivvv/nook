@@ -2,6 +2,7 @@ package tile
 
 import (
 	"log"
+	"time"
 
 	"nook/internal/d2d"
 	"nook/internal/icon"
@@ -28,6 +29,12 @@ type Tile struct {
 	tracking bool      // WM_MOUSELEAVE is requested
 	down     win.Point // cursor where the button went down
 	grab     grab      // where the mouse holds the tile while dragging
+	from     win.Point // top left where the drag began
+
+	sliding   bool      // the tile slides into its cell
+	slideFrom win.Point // top left where the slide began
+	slideTo   win.Point // top left where the slide ends
+	slideAt   time.Time // when the slide began
 }
 
 // newTile creates and shows the tile of a stack at a spot.
