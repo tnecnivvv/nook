@@ -13,8 +13,10 @@ import (
 	"golang.org/x/sys/windows"
 
 	"nook/internal/app"
+	"nook/internal/com"
 	"nook/internal/msgwin"
 	"nook/internal/stack"
+	"nook/internal/tile"
 	"nook/internal/tray"
 	"nook/internal/uninstall"
 	"nook/internal/win"
@@ -54,12 +56,20 @@ func run() int {
 		return 0
 	}
 	log.Printf("started %s (pid %d)", app.Version, os.Getpid())
-	if _, err := stack.All(); err != nil {
+	// icons come from shell objects, which need com on this thread.
+	if err := com.Init(); err != nil {
+		log.Printf("com: %v", err)
+		return 1
+	}
+	defer com.Uninit()
+	stacks, err := stack.All()
+	if err != nil {
 		log.Printf("stacks: %v", err)
 	}
 
 	// t stays nil while the window is created, because windows already sends messages during CreateWindowEx.
 	var t *tray.Tray
+	var tiles *tile.Manager
 	var quit func()
 	w, err := msgwin.New(hostClass, func(msg uint32, wParam, lParam uintptr) bool {
 		if t == nil {
@@ -77,6 +87,8 @@ func run() int {
 		return 1
 	}
 	quit = func() {
+		tiles.Close()
+		tiles = nil
 		t.Remove()
 		if err := w.Close(); err != nil {
 			log.Printf("close window: %v", err)
@@ -89,6 +101,10 @@ func run() int {
 	if err := t.Add(); err != nil {
 		log.Printf("tray add: %v", err)
 		return 1
+	}
+	// without tiles nook keeps running, so it can still be quit from the tray.
+	if tiles, err = tile.New(w.Instance, stacks); err != nil {
+		log.Printf("tiles: %v", err)
 	}
 
 	code, err := msgwin.Run()

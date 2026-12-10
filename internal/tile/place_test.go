@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"nook/internal/desktop"
 	"nook/internal/stack"
 	"nook/internal/win"
 )
@@ -12,6 +13,8 @@ var (
 	monA = monitor{name: `\\.\DISPLAY1`, work: win.Rect{Right: 1920, Bottom: 1032}, dpi: 96, primary: true}
 	monB = monitor{name: `\\.\DISPLAY2`, work: win.Rect{Left: 1920, Right: 4480, Bottom: 1392}, dpi: 144}
 	mons = []monitor{monB, monA}
+	// medium icons at 100 % without any icon on the desktop.
+	layA = newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}}, monA)
 )
 
 func TestSaved(t *testing.T) {
@@ -24,12 +27,12 @@ func TestSaved(t *testing.T) {
 		{"on the primary monitor", stack.Pos{Monitor: monA.name, X: 100, Y: 50}, 100, 50, monA.name},
 		{"on a 150 % monitor", stack.Pos{Monitor: monB.name, X: 100, Y: 50}, 2070, 75, monB.name},
 		{"monitor gone", stack.Pos{Monitor: `\\.\DISPLAY3`, X: 100, Y: 50}, 100, 50, monA.name},
-		{"monitor gone, pulled into view", stack.Pos{Monitor: `\\.\DISPLAY3`, X: 2000, Y: 1200}, 1832, 944, monA.name},
+		{"monitor gone, pulled into view", stack.Pos{Monitor: `\\.\DISPLAY3`, X: 2000, Y: 1200}, 1872, 984, monA.name},
 		{"above and left of the work area", stack.Pos{Monitor: monA.name, X: -40, Y: -10}, 0, 0, monA.name},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			x, y, m := saved(tt.pos, mons)
+			x, y, m := saved(tt.pos, mons, 48)
 			if x != tt.x || y != tt.y || m.name != tt.mon {
 				t.Errorf("got %d, %d on %s, want %d, %d on %s", x, y, m.name, tt.x, tt.y, tt.mon)
 			}
@@ -37,20 +40,38 @@ func TestSaved(t *testing.T) {
 	}
 }
 
-func TestDefaults(t *testing.T) {
+func TestFreeSpots(t *testing.T) {
+	// the measured desktop: icons in the three right columns and a few more elsewhere.
+	icons := []win.Point{{X: 16, Y: 2}, {X: 2248, Y: 2}, {X: 2248, Y: 124}, {X: 2341, Y: 2}, {X: 2341, Y: 124}, {X: 2434, Y: 2},
+		{X: 2434, Y: 124}, {X: 2434, Y: 246}, {X: 2434, Y: 1100}, {X: 2434, Y: 1222}, {X: 1597, Y: 612}}
+	layV := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 93, Y: 122}, Icons: icons}, monV)
+	small := monitor{work: win.Rect{Right: 100, Bottom: 130}, dpi: 96, primary: true}
+	tiny := monitor{work: win.Rect{Right: 60, Bottom: 60}, dpi: 96, primary: true}
 	tests := []struct {
-		name string
-		n    int
-		mon  monitor
-		want map[int]win.Point
+		name  string
+		n     int
+		mon   monitor
+		lay   layout
+		taken []win.Point
+		want  map[int]win.Point
 	}{
-		{"column, then next column to the left", 9, monA, map[int]win.Point{0: {X: 1816, Y: 16}, 1: {X: 1816, Y: 152}, 6: {X: 1816, Y: 832}, 7: {X: 1686, Y: 16}, 8: {X: 1686, Y: 152}}},
-		{"150 % monitor right of the primary", 2, monB, map[int]win.Point{0: {X: 4324, Y: 24}, 1: {X: 4324, Y: 228}}},
-		{"work area smaller than a tile", 2, monitor{work: win.Rect{Right: 100, Bottom: 100}, dpi: 96}, map[int]win.Point{0: {X: 0, Y: 12}, 1: {X: 0, Y: 12}}},
+		{"measured desktop: right column below the icons, then one column left", 8, monV, layV, nil,
+			map[int]win.Point{0: {X: 2434, Y: 373}, 3: {X: 2434, Y: 739}, 5: {X: 2434, Y: 983}, 6: {X: 2341, Y: 251}, 7: {X: 2341, Y: 373}}},
+		{"a tile already there takes its cell", 1, monV, layV, []win.Point{{X: 2464, Y: 403}},
+			map[int]win.Point{0: {X: 2434, Y: 495}}},
+		{"no icons, 100 %", 11, monA, layA, nil,
+			map[int]win.Point{0: {X: 1813, Y: 6}, 1: {X: 1813, Y: 104}, 9: {X: 1813, Y: 888}, 10: {X: 1738, Y: 6}}},
+		{"grid from an icon on a monitor left of the primary", 1, monA,
+			newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: -1907, Y: 2}}}, monA), nil,
+			map[int]win.Point{0: {X: 1843, Y: 6}}},
+		{"no free cell: first cell", 2, small, newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 13, Y: 2}}}, small), nil,
+			map[int]win.Point{0: {X: 13, Y: 6}, 1: {X: 13, Y: 6}}},
+		{"work area smaller than a cell", 1, tiny, newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}}, tiny), nil,
+			map[int]win.Point{0: {X: 0, Y: 6}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			pts := defaults(tt.n, tt.mon)
+			pts := freeSpots(tt.n, tt.mon, tt.lay, tt.taken)
 			if len(pts) != tt.n {
 				t.Fatalf("got %d points, want %d", len(pts), tt.n)
 			}
@@ -64,21 +85,25 @@ func TestDefaults(t *testing.T) {
 }
 
 func TestSpots(t *testing.T) {
+	lay := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 1813, Y: 2}}}, monA)
 	stacks := []*stack.Stack{
 		{ID: "b2", Name: "games"},
 		{ID: "a1"},
 		{ID: "c3", Name: "Apps"},
 		{ID: "d4", Name: "Games", Pos: &stack.Pos{Monitor: monB.name, X: 100, Y: 50}},
 		{ID: "a0", Name: "Games"},
+		{ID: "e5", Name: "Zed", Pos: &stack.Pos{Monitor: monA.name, X: 1813, Y: 104}},
 	}
+	// the icon takes the first cell and e5 the second, so the free stacks start in the third.
 	want := []spot{
-		{x: 1816, y: 288, dpi: 96},
-		{x: 1816, y: 424, dpi: 96},
-		{x: 1816, y: 16, dpi: 96},
+		{x: 1813, y: 398, dpi: 96},
+		{x: 1813, y: 496, dpi: 96},
+		{x: 1813, y: 202, dpi: 96},
 		{x: 2070, y: 75, dpi: 144},
-		{x: 1816, y: 152, dpi: 96},
+		{x: 1813, y: 300, dpi: 96},
+		{x: 1813, y: 104, dpi: 96},
 	}
-	if got := spots(stacks, mons); !reflect.DeepEqual(got, want) {
+	if got := spots(stacks, mons, lay); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
@@ -129,14 +154,15 @@ func TestLabelRect(t *testing.T) {
 		x, y int32
 		size int32
 		dpi  uint32
+		w, h float64
 		want win.Rect
 	}{
-		{"100 %", 1816, 16, 88, 96, win.Rect{Left: 1801, Top: 108, Right: 1919, Bottom: 148}},
-		{"150 %", 2070, 75, 132, 144, win.Rect{Left: 2048, Top: 213, Right: 2225, Bottom: 273}},
+		{"100 %, as wide as the cell", 1813, 6, 48, 96, 75, 40, win.Rect{Left: 1800, Top: 56, Right: 1875, Bottom: 96}},
+		{"125 %, measured cell", 2434, 373, 60, 120, 74.4, 40, win.Rect{Left: 2418, Top: 436, Right: 2511, Bottom: 486}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := labelRect(tt.x, tt.y, tt.size, tt.dpi); got != tt.want {
+			if got := labelRect(tt.x, tt.y, tt.size, tt.dpi, tt.w, tt.h); got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})

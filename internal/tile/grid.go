@@ -8,9 +8,8 @@ import (
 	"nook/internal/win"
 )
 
-// sizes of the tile in dip and shares of its width.
+// shares of the tile width for the padding around the mini icons and the gap between them.
 const (
-	tileDip  = 88
 	padShare = 0.14
 	gapShare = 0.055
 )
