@@ -55,11 +55,11 @@ func (t *Tile) createWindow() error {
 	return nil
 }
 
-// keepZ holds a window at the bottom of the z-order, which is right above the desktop because windows keeps the desktop below all other windows.
+// keepZ holds a tile at its z-order place: at the bottom, which is right above the desktop because windows keeps the desktop below all other windows, or topmost while "show desktop" is on.
 func (m *Manager) keepZ(lParam uintptr) {
 	wp := win.WindowPosAt(lParam)
 	if wp.Flags&win.SwpNoZOrder == 0 {
-		wp.InsertAfter = win.HwndBottom
+		wp.InsertAfter = m.zAfter()
 	}
 }
 

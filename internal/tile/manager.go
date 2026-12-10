@@ -10,8 +10,9 @@ import (
 	"nook/internal/win"
 )
 
-// Manager owns all tiles and the graphics they share.
+// Manager owns all tiles and the graphics and events they share.
 type Manager struct {
+	host        uintptr // hidden window that gets the layout timer
 	instance    uintptr
 	factory     *d2d.Factory
 	write       *d2d.WriteFactory
@@ -20,11 +21,25 @@ type Manager struct {
 	lay         layout
 	dark        bool
 	tiles       []*Tile
+
+	taskbarCreated uint32
+	fgHook         uintptr // foreground changes of all processes
+	showHook       uintptr // windows explorer shows or hides
+	listView       uintptr // explorer's list view with the desktop icons
+	iconsShown     bool    // desktop icons are on, so tiles are shown
+	raised         bool    // "show desktop" covered the tiles, so they are topmost
+	watching       bool    // the desktop is in front, so the layout timer runs
+	busy           bool    // explorer is being asked for the grid or the tiles are being placed
 }
 
 // New creates a tile for every stack; a tile that fails is logged and left out.
-func New(instance uintptr, stacks []*stack.Stack) (*Manager, error) {
-	m := &Manager{instance: instance, dark: theme.IsDark()}
+func New(host, instance uintptr, stacks []*stack.Stack) (*Manager, error) {
+	m := &Manager{host: host, instance: instance, dark: theme.IsDark()}
+	msg, err := win.RegisterWindowMessage("TaskbarCreated")
+	if err != nil {
+		return nil, err
+	}
+	m.taskbarCreated = msg
 	if err := registerClass(instance, tileClass, tileProc); err != nil {
 		return nil, err
 	}
@@ -41,12 +56,10 @@ func New(instance uintptr, stacks []*stack.Stack) (*Manager, error) {
 		return nil, err
 	}
 	m.lay = readLayout(p)
+	active = m
+	m.attach()
 	for i, at := range spots(stacks, mons, m.lay) {
-		if at.pos != nil {
-			if err := stacks[i].SetPos(*at.pos); err != nil {
-				log.Printf("tile %s save position: %v", stacks[i].ID, err)
-			}
-		}
+		savePos(stacks[i], at)
 		t, err := m.newTile(stacks[i], at)
 		if err != nil {
 			log.Printf("tile %s: %v", stacks[i].ID, err)
@@ -57,10 +70,81 @@ func New(instance uintptr, stacks []*stack.Stack) (*Manager, error) {
 	return m, nil
 }
 
-// readIcons reads the desktop icons again, so a drop sees icons moved since the last read; on an error it keeps the last grid.
-// Note: a new icon size or spacing also keeps the last grid, because the tiles are still sized for it.
+// Handle reacts to the hidden window's messages about explorer restarts, monitors, the theme and the layout timer; it does nothing on a nil manager.
+func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
+	if m == nil {
+		return
+	}
+	switch msg {
+	case m.taskbarCreated:
+		// explorer restarted: new desktop windows, a new process for the hook, maybe a new z-order and grid.
+		m.attach()
+		m.setRaised(false)
+		m.placeAll()
+	case win.WmDisplayChange:
+		m.placeAll()
+	case win.WmSettingChange:
+		if wParam == win.SpiSetWorkArea {
+			m.placeAll()
+		}
+		if dark := theme.IsDark(); dark != m.dark {
+			m.setDark(dark)
+		}
+	case win.WmTimer:
+		if wParam == layoutTimer {
+			m.checkLayout()
+		}
+	}
+}
+
+// placeAll reads the desktop grid again and puts every tile where its saved position or the first free grid cell says, at the current icon size; a tile being dragged stays with the mouse and a sliding tile ends its slide first.
+func (m *Manager) placeAll() {
+	// placing moves tiles across monitors, and the dpi change that brings must not start another placeAll inside this one.
+	if m.busy {
+		return
+	}
+	mons, err := monitors()
+	if err != nil {
+		log.Printf("tiles monitors: %v", err)
+		return
+	}
+	m.busy = true
+	defer func() { m.busy = false }()
+	m.lay = readLayout(primary(mons))
+	stacks := make([]*stack.Stack, len(m.tiles))
+	for i, t := range m.tiles {
+		stacks[i] = t.stack
+	}
+	for i, at := range spots(stacks, mons, m.lay) {
+		savePos(stacks[i], at)
+		t := m.tiles[i]
+		if t.dragging {
+			continue
+		}
+		t.endSlide()
+		t.place(at)
+	}
+}
+
+// savePos stores the position of a tile that snapped away from its saved one.
+func savePos(s *stack.Stack, at spot) {
+	if at.pos == nil {
+		return
+	}
+	if err := s.SetPos(*at.pos); err != nil {
+		log.Printf("tile %s save position: %v", s.ID, err)
+	}
+}
+
+// readIcons reads the desktop icons again, so a drop sees icons moved since the last read; on an error or while another read runs it keeps the last grid.
+// Note: a new icon size or spacing also keeps the last grid, because the tiles are still sized for it; the layout timer places them again within a second.
 func (m *Manager) readIcons(p monitor) {
+	if m.busy {
+		return
+	}
+	m.busy = true
 	g, err := desktop.Read()
+	m.busy = false
 	if err != nil {
 		log.Printf("tiles desktop grid: %v", err)
 		return
@@ -83,11 +167,28 @@ func (m *Manager) centers(skip *Tile) []win.Point {
 	return out
 }
 
-// Close destroys all tiles and frees the graphics; it does nothing on a nil manager.
+// setDark switches the frame of all tiles and draws them again.
+func (m *Manager) setDark(dark bool) {
+	m.dark = dark
+	for _, t := range m.tiles {
+		if err := win.DwmSetWindowAttribute(t.hwnd, win.DwmwaUseImmersiveDarkMode, flag(dark)); err != nil {
+			log.Printf("tile %s theme: %v", t.stack.ID, err)
+		}
+		win.InvalidateRect(t.hwnd)
+	}
+}
+
+// Close stops the timer, removes the hooks, destroys all tiles and frees the graphics; it does nothing on a nil manager.
 func (m *Manager) Close() {
 	if m == nil {
 		return
 	}
+	if active == m {
+		active = nil
+	}
+	m.watchLayout(false)
+	unhook(&m.fgHook)
+	unhook(&m.showHook)
 	for _, t := range m.tiles {
 		t.destroy()
 	}

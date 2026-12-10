@@ -55,9 +55,8 @@ func (m *Manager) newTile(s *stack.Stack, at spot) (*Tile, error) {
 	if err := t.newLabel(); err != nil {
 		log.Printf("tile %s label: %v", s.ID, err)
 	}
-	show(t.hwnd)
-	if t.label != nil {
-		t.label.show()
+	if m.iconsShown {
+		t.setVisible(true)
 	}
 	return t, nil
 }
@@ -102,6 +101,8 @@ func (t *Tile) dpiChanged(dpi uint32, suggested win.Rect) {
 		return
 	}
 	t.resize(dpi, t.x, t.y)
+	// a scaling change moves saved positions too, because they are kept in dip.
+	t.m.placeAll()
 }
 
 // resize sizes the window, the target, the icons and the label for dpi and the desktop icon size, and puts the tile at x, y.
@@ -120,6 +121,26 @@ func (t *Tile) resize(dpi uint32, x, y int32) {
 		}
 	}
 	win.InvalidateRect(t.hwnd)
+}
+
+// place puts the tile at a spot, resized first when the spot has another dpi or the desktop icons another size.
+func (t *Tile) place(at spot) {
+	if at.dpi != t.dpi || px(t.m.lay.icon, at.dpi) != t.size {
+		t.resize(at.dpi, at.x, at.y)
+		return
+	}
+	t.move(at.x, at.y)
+}
+
+// setVisible shows or hides the tile and its label; a shown tile takes its z-order place through keepZ.
+func (t *Tile) setVisible(on bool) {
+	if !on {
+		t.label.hide()
+		win.ShowWindow(t.hwnd, win.SwHide)
+		return
+	}
+	show(t.hwnd)
+	t.label.show()
 }
 
 func (t *Tile) freeIcons() {

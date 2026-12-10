@@ -75,6 +75,8 @@ func run() int {
 		if t == nil {
 			return false
 		}
+		// the tiles only watch these messages, so the tray still gets every one of them.
+		tiles.Handle(msg, wParam, lParam)
 		// wm_close comes from nook.exe --uninstall and quits the same way as the tray menu.
 		if msg == win.WmClose {
 			quit()
@@ -103,7 +105,7 @@ func run() int {
 		return 1
 	}
 	// without tiles nook keeps running, so it can still be quit from the tray.
-	if tiles, err = tile.New(w.Instance, stacks); err != nil {
+	if tiles, err = tile.New(w.HWnd, w.Instance, stacks); err != nil {
 		log.Printf("tiles: %v", err)
 	}
 

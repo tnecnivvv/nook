@@ -47,11 +47,22 @@ func (t *Tile) newLabel() error {
 	return t.label.draw()
 }
 
-// show shows the label without activating it and leaves its place in the z-order to windows, which puts an owned window above its owner.
+// show shows the label without activating it and leaves its place in the z-order to windows, which puts an owned window above its owner; it does nothing on a nil label.
 func (l *label) show() {
+	if l == nil {
+		return
+	}
 	if err := win.SetWindowPos(l.hwnd, 0, 0, 0, 0, 0, win.SwpNoMove|win.SwpNoSize|win.SwpNoZOrder|win.SwpNoActivate|win.SwpShowWindow); err != nil {
 		log.Printf("tile %s label show: %v", l.t.stack.ID, err)
 	}
+}
+
+// hide hides the label; it does nothing on a nil label.
+func (l *label) hide() {
+	if l == nil {
+		return
+	}
+	win.ShowWindow(l.hwnd, win.SwHide)
 }
 
 // draw renders the name into a new bitmap and hands it to windows together with the label's position and size.
