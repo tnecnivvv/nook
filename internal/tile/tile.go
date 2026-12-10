@@ -22,9 +22,12 @@ type Tile struct {
 	icons  [9]*d2d.Bitmap
 	label  *label
 
-	hover    bool // mouse is over the tile
-	pressed  bool // left button went down on the tile
-	tracking bool // WM_MOUSELEAVE is requested
+	hover    bool      // mouse is over the tile
+	pressed  bool      // left button went down on the tile
+	dragging bool      // the press moved past the drag threshold
+	tracking bool      // WM_MOUSELEAVE is requested
+	down     win.Point // cursor where the button went down
+	grab     grab      // where the mouse holds the tile while dragging
 }
 
 // newTile creates and shows the tile of a stack at a spot.
@@ -70,6 +73,46 @@ func (t *Tile) loadIcons() {
 		}
 		t.icons[i] = b
 	}
+}
+
+// move puts the tile and its label at x, y without changing the size.
+func (t *Tile) move(x, y int32) {
+	// set before SetWindowPos: a dpi change inside it moves the tile again, and that position must win.
+	t.x, t.y = x, y
+	if err := win.SetWindowPos(t.hwnd, 0, x, y, 0, 0, win.SwpNoSize|win.SwpNoZOrder|win.SwpNoActivate); err != nil {
+		log.Printf("tile %s move: %v", t.stack.ID, err)
+	}
+	t.label.follow()
+}
+
+// dpiChanged resizes the tile for a new dpi: at the rectangle windows suggests while dragging, so the tile stays under the mouse, and at the same top left otherwise.
+func (t *Tile) dpiChanged(dpi uint32, suggested win.Rect) {
+	if dpi == t.dpi {
+		return
+	}
+	if t.dragging {
+		t.resize(dpi, suggested.Left, suggested.Top)
+		return
+	}
+	t.resize(dpi, t.x, t.y)
+}
+
+// resize sizes the window, the target, the icons and the label for dpi and the desktop icon size, and puts the tile at x, y.
+func (t *Tile) resize(dpi uint32, x, y int32) {
+	t.dpi, t.size, t.x, t.y = dpi, px(t.m.lay.icon, dpi), x, y
+	if err := win.SetWindowPos(t.hwnd, 0, x, y, t.size, t.size, win.SwpNoZOrder|win.SwpNoActivate); err != nil {
+		log.Printf("tile %s resize: %v", t.stack.ID, err)
+	}
+	if err := t.target.Resize(uint32(t.size), uint32(t.size)); err != nil {
+		log.Printf("tile %s resize target: %v", t.stack.ID, err)
+	}
+	t.loadIcons()
+	if t.label != nil {
+		if err := t.label.draw(); err != nil {
+			log.Printf("tile %s label: %v", t.stack.ID, err)
+		}
+	}
+	win.InvalidateRect(t.hwnd)
 }
 
 func (t *Tile) freeIcons() {

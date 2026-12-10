@@ -49,3 +49,8 @@ func monitorInfo(h uintptr) (monitor, error) {
 	}
 	return monitor{name: windows.UTF16ToString(mi.Device[:]), work: mi.Work, dpi: dpi, primary: mi.Flags&win.MonitorInfoFPrimary != 0}, nil
 }
+
+// monitorAt returns the monitor nearest to a screen point.
+func monitorAt(p win.Point) (monitor, error) {
+	return monitorInfo(win.MonitorFromPoint(p, win.MonitorDefaultToNearest))
+}

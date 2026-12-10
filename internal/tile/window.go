@@ -108,6 +108,12 @@ func tileWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case win.WmLButtonUp:
 		t.mouseUp()
 		return 0
+	case win.WmCaptureChanged:
+		t.captureLost()
+		return 0
+	case win.WmDpiChanged:
+		t.dpiChanged(uint32(wParam&0xFFFF), win.RectAt(lParam))
+		return 0
 	}
 	return win.DefWindowProc(hwnd, msg, wParam, lParam)
 }

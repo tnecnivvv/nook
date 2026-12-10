@@ -91,6 +91,17 @@ func (l *label) draw() error {
 	return win.UpdateLayeredWindow(l.hwnd, dc.DC, r.Left, r.Top, pw, ph)
 }
 
+// follow moves the label under its tile without drawing it again; it does nothing on a nil label.
+func (l *label) follow() {
+	if l == nil {
+		return
+	}
+	r := labelRect(l.t.x, l.t.y, l.t.size, l.t.dpi, l.t.m.lay.label, l.t.m.labelH)
+	if err := win.SetWindowPos(l.hwnd, 0, r.Left, r.Top, 0, 0, win.SwpNoSize|win.SwpNoZOrder|win.SwpNoActivate); err != nil {
+		log.Printf("tile %s label move: %v", l.t.stack.ID, err)
+	}
+}
+
 // destroy closes the label window; it does nothing on a nil label.
 func (l *label) destroy() {
 	if l == nil {
