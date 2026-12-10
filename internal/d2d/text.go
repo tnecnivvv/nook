@@ -10,11 +10,47 @@ import (
 	"nook/internal/com"
 )
 
-// TextFormat is a font family and size for single line text.
+// TextFormat is a font family and size with its line layout.
 type TextFormat struct{ o *com.Object }
 
 // NewTextFormat creates a regular, unwrapped, vertically centered text format with size in dip.
 func (w *WriteFactory) NewTextFormat(family string, size float32) (*TextFormat, error) {
+	o, err := w.newFormat(family, size)
+	if err != nil {
+		return nil, err
+	}
+	_, _, _ = syscall.SyscallN(o.Vtbl[formatSetParagraphAlignment], uintptr(unsafe.Pointer(o)), paragraphAlignCenter)
+	_, _, _ = syscall.SyscallN(o.Vtbl[formatSetWordWrapping], uintptr(unsafe.Pointer(o)), wordWrapNone)
+	return &TextFormat{o}, nil
+}
+
+// NewLabelFormat creates a regular, horizontally centered text format with size in dip that wraps lines and ends text that does not fit with an ellipsis.
+func (w *WriteFactory) NewLabelFormat(family string, size float32) (*TextFormat, error) {
+	o, err := w.newFormat(family, size)
+	if err != nil {
+		return nil, err
+	}
+	_, _, _ = syscall.SyscallN(o.Vtbl[formatSetTextAlignment], uintptr(unsafe.Pointer(o)), textAlignCenter)
+	var sign *com.Object
+	hr, _, _ := syscall.SyscallN(w.o.Vtbl[writeCreateEllipsisTrimmingSign], uintptr(unsafe.Pointer(w.o)),
+		uintptr(unsafe.Pointer(o)), uintptr(unsafe.Pointer(&sign)))
+	if err := com.Check("CreateEllipsisTrimmingSign", hr); err != nil {
+		o.Release()
+		return nil, err
+	}
+	// the format keeps its own reference to the sign.
+	defer sign.Release()
+	tr := trimming{Granularity: trimmingCharacter}
+	hr, _, _ = syscall.SyscallN(o.Vtbl[formatSetTrimming], uintptr(unsafe.Pointer(o)), uintptr(unsafe.Pointer(&tr)), uintptr(unsafe.Pointer(sign)))
+	if err := com.Check("SetTrimming", hr); err != nil {
+		o.Release()
+		return nil, err
+	}
+	return &TextFormat{o}, nil
+}
+
+// newFormat creates a regular text format with size in dip and the default layout: wrapped, left aligned, top.
+func (w *WriteFactory) newFormat(family string, size float32) (*com.Object, error) {
 	fam, err := windows.UTF16PtrFromString(family)
 	if err != nil {
 		return nil, err
@@ -31,9 +67,7 @@ func (w *WriteFactory) NewTextFormat(family string, size float32) (*TextFormat, 
 	if err := com.Check("CreateTextFormat", hr); err != nil {
 		return nil, err
 	}
-	_, _, _ = syscall.SyscallN(o.Vtbl[formatSetParagraphAlignment], uintptr(unsafe.Pointer(o)), paragraphAlignCenter)
-	_, _, _ = syscall.SyscallN(o.Vtbl[formatSetWordWrapping], uintptr(unsafe.Pointer(o)), wordWrapNone)
-	return &TextFormat{o}, nil
+	return o, nil
 }
 
 // Release frees the text format.

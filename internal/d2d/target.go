@@ -71,3 +71,17 @@ func (t *Target) DrawText(s string, f *TextFormat, r RectF, c ColorF) error {
 func (t *Target) setColor(c ColorF) {
 	_, _, _ = syscall.SyscallN(t.brush.Vtbl[brushSetColor], uintptr(unsafe.Pointer(t.brush)), uintptr(unsafe.Pointer(&c)))
 }
+
+// Resize changes the size of a window render target to width x height pixels.
+func (t *Target) Resize(width, height uint32) error {
+	s := sizeU{Width: width, Height: height}
+	hr, _, _ := syscall.SyscallN(t.o.Vtbl[hwndTargetResize], uintptr(unsafe.Pointer(t.o)), uintptr(unsafe.Pointer(&s)))
+	return com.Check("Resize", hr)
+}
+
+// BindDC points a target from NewDCTarget at the first width x height pixels of a gdi dc.
+func (t *Target) BindDC(dc uintptr, width, height int32) error {
+	r := rectL{Right: width, Bottom: height}
+	hr, _, _ := syscall.SyscallN(t.o.Vtbl[dcTargetBindDC], uintptr(unsafe.Pointer(t.o)), dc, uintptr(unsafe.Pointer(&r)))
+	return com.Check("BindDC", hr)
+}

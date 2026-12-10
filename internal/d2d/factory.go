@@ -10,7 +10,7 @@ import (
 	"nook/internal/com"
 )
 
-// Note: methods are called through the vtable with syscall.SyscallN, which passes float arguments correctly only on amd64 and only from the fifth argument on.
+// Note: methods are called through the vtable with syscall.SyscallN, which passes float arguments as raw bits; this works only on amd64, where go copies the first four arguments into the float registers too and the rest go on the stack.
 
 var (
 	d2d1   = windows.NewLazySystemDLL("d2d1.dll")
@@ -54,12 +54,29 @@ func (f *Factory) NewTarget(hwnd uintptr, width, height, dpi uint32) (*Target, e
 	if err := com.Check("CreateHwndRenderTarget", hr); err != nil {
 		return nil, err
 	}
+	return newTarget(o)
+}
+
+// NewDCTarget creates a premultiplied alpha render target at dpi, drawing in dip, that draws into a gdi dc set with BindDC.
+func (f *Factory) NewDCTarget(dpi uint32) (*Target, error) {
+	rp := renderTargetProperties{Type: targetSoftware, Format: formatB8G8R8A8, AlphaMode: alphaPremultiplied, DpiX: float32(dpi), DpiY: float32(dpi)}
+	var o *com.Object
+	hr, _, _ := syscall.SyscallN(f.o.Vtbl[factoryCreateDCRenderTarget], uintptr(unsafe.Pointer(f.o)),
+		uintptr(unsafe.Pointer(&rp)), uintptr(unsafe.Pointer(&o)))
+	if err := com.Check("CreateDCRenderTarget", hr); err != nil {
+		return nil, err
+	}
+	return newTarget(o)
+}
+
+// newTarget sets grayscale text and creates the shared brush for a new render target.
+func newTarget(o *com.Object) (*Target, error) {
 	t := &Target{o: o}
 	// cleartype needs an opaque background, on glass only grayscale works.
 	_, _, _ = syscall.SyscallN(o.Vtbl[targetSetTextAntialiasMode], uintptr(unsafe.Pointer(o)), textAntialiasGray)
 	var black = ColorF{A: 1}
 	var b *com.Object
-	hr, _, _ = syscall.SyscallN(o.Vtbl[targetCreateSolidColorBrush], uintptr(unsafe.Pointer(o)),
+	hr, _, _ := syscall.SyscallN(o.Vtbl[targetCreateSolidColorBrush], uintptr(unsafe.Pointer(o)),
 		uintptr(unsafe.Pointer(&black)), 0, uintptr(unsafe.Pointer(&b)))
 	if err := com.Check("CreateSolidColorBrush", hr); err != nil {
 		t.Release()
