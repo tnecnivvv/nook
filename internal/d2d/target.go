@@ -63,7 +63,7 @@ func (t *Target) DrawText(s string, f *TextFormat, r RectF, c ColorF) error {
 	t.setColor(c)
 	_, _, _ = syscall.SyscallN(t.o.Vtbl[targetDrawText], uintptr(unsafe.Pointer(t.o)),
 		uintptr(unsafe.Pointer(&text[0])), uintptr(len(text)-1), uintptr(unsafe.Pointer(f.o)),
-		uintptr(unsafe.Pointer(&r)), uintptr(unsafe.Pointer(t.brush)), 0, 0)
+		uintptr(unsafe.Pointer(&r)), uintptr(unsafe.Pointer(t.brush)), 0, f.measure)
 	return nil
 }
 

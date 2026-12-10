@@ -10,8 +10,11 @@ import (
 	"nook/internal/com"
 )
 
-// TextFormat is a font family and size with its line layout.
-type TextFormat struct{ o *com.Object }
+// TextFormat is a font family and size with its line layout and the measuring mode DrawText uses for it.
+type TextFormat struct {
+	o       *com.Object
+	measure uintptr
+}
 
 // NewTextFormat creates a regular, unwrapped, vertically centered text format with size in dip.
 func (w *WriteFactory) NewTextFormat(family string, size float32) (*TextFormat, error) {
@@ -21,10 +24,10 @@ func (w *WriteFactory) NewTextFormat(family string, size float32) (*TextFormat, 
 	}
 	_, _, _ = syscall.SyscallN(o.Vtbl[formatSetParagraphAlignment], uintptr(unsafe.Pointer(o)), paragraphAlignCenter)
 	_, _, _ = syscall.SyscallN(o.Vtbl[formatSetWordWrapping], uintptr(unsafe.Pointer(o)), wordWrapNone)
-	return &TextFormat{o}, nil
+	return &TextFormat{o: o}, nil
 }
 
-// NewLabelFormat creates a regular, horizontally centered text format with size in dip that wraps lines and ends text that does not fit with an ellipsis.
+// NewLabelFormat creates a regular, horizontally centered text format with size in dip that wraps lines, ends text that does not fit with an ellipsis and measures like gdi.
 func (w *WriteFactory) NewLabelFormat(family string, size float32) (*TextFormat, error) {
 	o, err := w.newFormat(family, size)
 	if err != nil {
@@ -46,7 +49,8 @@ func (w *WriteFactory) NewLabelFormat(family string, size float32) (*TextFormat,
 		o.Release()
 		return nil, err
 	}
-	return &TextFormat{o}, nil
+	// gdi measuring puts the stems on whole pixels like the names of desktop icons, so they stay sharp and fully white in grayscale.
+	return &TextFormat{o: o, measure: measureGDIClassic}, nil
 }
 
 // newFormat creates a regular text format with size in dip and the default layout: wrapped, left aligned, top.

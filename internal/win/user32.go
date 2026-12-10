@@ -43,6 +43,7 @@ var (
 	procSetWinEventHook            = user32.NewProc("SetWinEventHook")
 	procSetWindowPos               = user32.NewProc("SetWindowPos")
 	procShowWindow                 = user32.NewProc("ShowWindow")
+	procSystemParametersInfoForDpi = user32.NewProc("SystemParametersInfoForDpi")
 	procSystemParametersInfoW      = user32.NewProc("SystemParametersInfoW")
 	procTrackMouseEvent            = user32.NewProc("TrackMouseEvent")
 	procTranslateMessage           = user32.NewProc("TranslateMessage")
@@ -342,4 +343,18 @@ func UpdateLayeredWindow(hwnd, dc uintptr, x, y, w, h int32) error {
 		return err
 	}
 	return nil
+}
+
+// IconTitleFont returns the font family and size in dip that windows uses for the names of desktop icons, read for a monitor with dpi so the size is exact there.
+// Note: a positive font height includes the space above the letters, so a font stored that way comes out a little larger.
+func IconTitleFont(dpi uint32) (string, float32, error) {
+	var lf logFont
+	if r, _, err := procSystemParametersInfoForDpi.Call(spiGetIconTitleLogFont, unsafe.Sizeof(lf), uintptr(unsafe.Pointer(&lf)), 0, uintptr(dpi)); r == 0 {
+		return "", 0, err
+	}
+	h := lf.Height
+	if h < 0 {
+		h = -h
+	}
+	return windows.UTF16ToString(lf.FaceName[:]), float32(h) * 96 / float32(dpi), nil
 }

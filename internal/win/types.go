@@ -168,6 +168,8 @@ const (
 
 	ulwAlpha   = 0x2
 	acSrcAlpha = 0x1
+
+	spiGetIconTitleLogFont = 0x001F
 )
 
 // Rect is the win32 RECT.
@@ -236,4 +238,12 @@ type bitmapInfo struct {
 // blendFunction is the win32 BLENDFUNCTION.
 type blendFunction struct {
 	Op, Flags, Alpha, Format byte
+}
+
+// logFont is the win32 LOGFONTW; a negative height is the size of the font without its line gap.
+type logFont struct {
+	Height, Width, Escapement, Orientation, Weight int32
+	Italic, Underline, StrikeOut, CharSet          byte
+	OutPrecision, ClipPrecision, Quality, Pitch    byte
+	FaceName                                       [32]uint16
 }

@@ -20,6 +20,7 @@ type Tile struct {
 
 	target *d2d.Target
 	icons  [9]*d2d.Bitmap
+	label  *label
 
 	hover    bool // mouse is over the tile
 	pressed  bool // left button went down on the tile
@@ -41,7 +42,13 @@ func (m *Manager) newTile(s *stack.Stack, at spot) (*Tile, error) {
 	}
 	t.target = target
 	t.loadIcons()
+	if err := t.newLabel(); err != nil {
+		log.Printf("tile %s label: %v", s.ID, err)
+	}
 	show(t.hwnd)
+	if t.label != nil {
+		t.label.show()
+	}
 	return t, nil
 }
 
@@ -74,6 +81,8 @@ func (t *Tile) freeIcons() {
 
 // destroy frees the graphics and the window right away.
 func (t *Tile) destroy() {
+	t.label.destroy()
+	t.label = nil
 	t.freeIcons()
 	t.target.Release()
 	t.target = nil

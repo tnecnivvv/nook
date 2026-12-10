@@ -61,6 +61,7 @@ const (
 	textAlignCenter      = 2
 	trimmingCharacter    = 1
 	interpolationLinear  = 1
+	measureGDIClassic    = 1
 )
 
 // vtable indexes, counted from IUnknown::QueryInterface as 0.
