@@ -18,10 +18,18 @@ type Item struct {
 	Origin string `json:"origin"`
 }
 
-// Stack is one stack: its id, an optional name and its shortcuts in popup order.
+// Pos is where a stack's tile sits: a monitor name such as \\.\DISPLAY1 and the tile's top left corner in dip, counted from the top left of that monitor's work area.
+type Pos struct {
+	Monitor string `json:"monitor"`
+	X       int    `json:"x"`
+	Y       int    `json:"y"`
+}
+
+// Stack is one stack: its id, an optional name, its tile position if it was ever moved and its shortcuts in popup order.
 type Stack struct {
 	ID    string
 	Name  string
+	Pos   *Pos
 	Items []Item
 	dir   string
 }
@@ -81,7 +89,7 @@ func Load(id string) (*Stack, error) {
 	f, err := readFile(filepath.Join(s.dir, jsonName))
 	switch {
 	case err == nil:
-		s.Name, s.Items = f.Name, f.Items
+		s.Name, s.Pos, s.Items = f.Name, f.Pos, f.Items
 	case errors.Is(err, fs.ErrNotExist):
 	case errors.Is(err, errBroken):
 		if err := moveBroken(s.dir, id); err != nil {
@@ -175,4 +183,15 @@ func (s *Stack) Add(path string) (string, error) {
 	}
 	s.Items = append(s.Items, Item{File: name, Origin: dir})
 	return name, s.save()
+}
+
+// ItemPath returns the full path of the i-th shortcut in the stack's items folder.
+func (s *Stack) ItemPath(i int) string {
+	return filepath.Join(s.dir, itemsDir, s.Items[i].File)
+}
+
+// SetPos stores the tile position in stack.json.
+func (s *Stack) SetPos(p Pos) error {
+	s.Pos = &p
+	return s.save()
 }
