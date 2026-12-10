@@ -25,6 +25,7 @@ var (
 	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
 	procGetSystemMetricsForDpi     = user32.NewProc("GetSystemMetricsForDpi")
 	procGetWindow                  = user32.NewProc("GetWindow")
+	procGetWindowRect              = user32.NewProc("GetWindowRect")
 	procInvalidateRect             = user32.NewProc("InvalidateRect")
 	procKillTimer                  = user32.NewProc("KillTimer")
 	procLoadCursorW                = user32.NewProc("LoadCursorW")
@@ -276,6 +277,15 @@ func FindWindowEx(parent, after uintptr, class string) uintptr {
 func GetWindow(hwnd uintptr, cmd uint32) uintptr {
 	r, _, _ := procGetWindow.Call(hwnd, uintptr(cmd))
 	return r
+}
+
+// GetWindowRect returns the rectangle of a window in screen pixels.
+func GetWindowRect(hwnd uintptr) (Rect, error) {
+	var r Rect
+	if ok, _, err := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r))); ok == 0 {
+		return Rect{}, err
+	}
+	return r, nil
 }
 
 // GetCursorPos returns the mouse position in screen pixels.

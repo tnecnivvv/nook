@@ -5,10 +5,22 @@ import (
 	"fmt"
 	"syscall"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // Object is a com object: its first word points to the table of its methods.
 type Object struct{ Vtbl *[256]uintptr }
+
+// Query calls IUnknown::QueryInterface and returns the interface iid of the same object.
+func (o *Object) Query(iid *windows.GUID) (*Object, error) {
+	var q *Object
+	hr, _, _ := syscall.SyscallN(o.Vtbl[0], uintptr(unsafe.Pointer(o)), uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&q)))
+	if err := Check("QueryInterface", hr); err != nil {
+		return nil, err
+	}
+	return q, nil
+}
 
 // Release calls IUnknown::Release.
 func (o *Object) Release() {
