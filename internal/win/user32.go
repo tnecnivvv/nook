@@ -1,6 +1,7 @@
 package win
 
 import (
+	"errors"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -16,9 +17,14 @@ var (
 	procDestroyWindow              = user32.NewProc("DestroyWindow")
 	procDispatchMessageW           = user32.NewProc("DispatchMessageW")
 	procEndPaint                   = user32.NewProc("EndPaint")
+	procEnumDisplayMonitors        = user32.NewProc("EnumDisplayMonitors")
+	procFindWindowExW              = user32.NewProc("FindWindowExW")
 	procFindWindowW                = user32.NewProc("FindWindowW")
+	procGetCursorPos               = user32.NewProc("GetCursorPos")
 	procGetMessageW                = user32.NewProc("GetMessageW")
 	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
+	procGetSystemMetricsForDpi     = user32.NewProc("GetSystemMetricsForDpi")
+	procGetWindow                  = user32.NewProc("GetWindow")
 	procInvalidateRect             = user32.NewProc("InvalidateRect")
 	procKillTimer                  = user32.NewProc("KillTimer")
 	procLoadCursorW                = user32.NewProc("LoadCursorW")
@@ -27,14 +33,20 @@ var (
 	procPostQuitMessage            = user32.NewProc("PostQuitMessage")
 	procRegisterClassExW           = user32.NewProc("RegisterClassExW")
 	procRegisterWindowMessageW     = user32.NewProc("RegisterWindowMessageW")
+	procReleaseCapture             = user32.NewProc("ReleaseCapture")
+	procSendMessageW               = user32.NewProc("SendMessageW")
+	procSetCapture                 = user32.NewProc("SetCapture")
 	procSetForegroundWindow        = user32.NewProc("SetForegroundWindow")
 	procSetLayeredWindowAttributes = user32.NewProc("SetLayeredWindowAttributes")
 	procSetTimer                   = user32.NewProc("SetTimer")
+	procSetWinEventHook            = user32.NewProc("SetWinEventHook")
 	procSetWindowPos               = user32.NewProc("SetWindowPos")
 	procShowWindow                 = user32.NewProc("ShowWindow")
 	procSystemParametersInfoW      = user32.NewProc("SystemParametersInfoW")
 	procTrackMouseEvent            = user32.NewProc("TrackMouseEvent")
 	procTranslateMessage           = user32.NewProc("TranslateMessage")
+	procUnhookWinEvent             = user32.NewProc("UnhookWinEvent")
+	procUpdateLayeredWindow        = user32.NewProc("UpdateLayeredWindow")
 )
 
 // RegisterClassEx registers a window class and returns its atom.
@@ -228,6 +240,95 @@ func FindWindow(class string) uintptr {
 // PostMessage puts a message in a window's queue and returns without waiting.
 func PostMessage(hwnd uintptr, msg uint32, wParam, lParam uintptr) error {
 	if r, _, err := procPostMessageW.Call(hwnd, uintptr(msg), wParam, lParam); r == 0 {
+		return err
+	}
+	return nil
+}
+
+// GetMonitorInfoEx fills the size, work area and device name of a monitor.
+func GetMonitorInfoEx(monitor uintptr, mi *MonitorInfoEx) error {
+	mi.Size = uint32(unsafe.Sizeof(*mi))
+	if r, _, err := procGetMonitorInfoW.Call(monitor, uintptr(unsafe.Pointer(mi))); r == 0 {
+		return err
+	}
+	return nil
+}
+
+// EnumDisplayMonitors calls cb once per monitor; cb is a windows.NewCallback of func(monitor, dc, rect, data uintptr) uintptr that returns 1 to go on.
+func EnumDisplayMonitors(cb uintptr) error {
+	if r, _, err := procEnumDisplayMonitors.Call(0, 0, cb, 0); r == 0 {
+		return err
+	}
+	return nil
+}
+
+// FindWindowEx returns the next child of parent after the child after with the class, or 0; parent 0 searches the top-level windows.
+func FindWindowEx(parent, after uintptr, class string) uintptr {
+	c, err := windows.UTF16PtrFromString(class)
+	if err != nil {
+		return 0
+	}
+	r, _, _ := procFindWindowExW.Call(parent, after, uintptr(unsafe.Pointer(c)), 0)
+	return r
+}
+
+// GetWindow returns the window in relation cmd to hwnd, such as the one above it in the z-order, or 0.
+func GetWindow(hwnd uintptr, cmd uint32) uintptr {
+	r, _, _ := procGetWindow.Call(hwnd, uintptr(cmd))
+	return r
+}
+
+// GetCursorPos returns the mouse position in screen pixels.
+func GetCursorPos() (Point, error) {
+	var p Point
+	if r, _, err := procGetCursorPos.Call(uintptr(unsafe.Pointer(&p))); r == 0 {
+		return Point{}, err
+	}
+	return p, nil
+}
+
+// GetSystemMetricsForDpi returns a system size, such as the drag threshold, scaled for dpi.
+func GetSystemMetricsForDpi(index int32, dpi uint32) int32 {
+	r, _, _ := procGetSystemMetricsForDpi.Call(uintptr(index), uintptr(dpi))
+	return int32(r)
+}
+
+// SetCapture sends all mouse messages to hwnd until ReleaseCapture, also outside the window while the button is down.
+func SetCapture(hwnd uintptr) {
+	_, _, _ = procSetCapture.Call(hwnd)
+}
+
+// ReleaseCapture ends SetCapture; the window gets WM_CAPTURECHANGED.
+func ReleaseCapture() {
+	_, _, _ = procReleaseCapture.Call()
+}
+
+// SendMessage hands a message to a window procedure and waits for its result.
+func SendMessage(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
+	r, _, _ := procSendMessageW.Call(hwnd, uintptr(msg), wParam, lParam)
+	return r
+}
+
+// SetWinEventHook calls cb for the events first to last of process pid, or of all processes for pid 0, from this thread's message loop; cb is a windows.NewCallback with seven uintptr arguments.
+func SetWinEventHook(first, last uint32, cb uintptr, pid, flags uint32) (uintptr, error) {
+	r, _, _ := procSetWinEventHook.Call(uintptr(first), uintptr(last), 0, cb, uintptr(pid), 0, uintptr(flags))
+	if r == 0 {
+		return 0, errors.New("SetWinEventHook failed")
+	}
+	return r, nil
+}
+
+// UnhookWinEvent removes a hook set with SetWinEventHook.
+func UnhookWinEvent(hook uintptr) {
+	_, _, _ = procUnhookWinEvent.Call(hook)
+}
+
+// UpdateLayeredWindow shows the premultiplied 32 bit pixels selected into dc as the whole window and puts it at x, y with size w x h.
+func UpdateLayeredWindow(hwnd, dc uintptr, x, y, w, h int32) error {
+	pos, size, src := Point{X: x, Y: y}, Point{X: w, Y: h}, Point{}
+	blend := blendFunction{Alpha: 255, Format: acSrcAlpha}
+	if r, _, err := procUpdateLayeredWindow.Call(hwnd, 0, uintptr(unsafe.Pointer(&pos)), uintptr(unsafe.Pointer(&size)), dc,
+		uintptr(unsafe.Pointer(&src)), 0, uintptr(unsafe.Pointer(&blend)), ulwAlpha); r == 0 {
 		return err
 	}
 	return nil
