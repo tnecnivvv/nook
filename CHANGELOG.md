@@ -3,6 +3,18 @@
 Notable changes to Nook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- After a change of display scaling without signing out, Explorer keeps reporting the old icon grid until the next sign in. Tiles stay where they are then, and Nook asks once in a notification to sign out and back in.
+
+### Fixed
+
+- When Windows puts an icon into the cell of a tile, the tile slides to the nearest free cell and stays there. This covers new files on the desktop, "Auto arrange icons", "Align icons to grid" and icons dropped on a tile's name or next to its glass.
+- Tiles line up with the center of the icon images, also with "Auto arrange icons" on and with large icons at 150 % and more.
+- The name under a tile no longer sits off center after the grid cell changes.
+
 ## 0.3.0 - 2026-12-10
 
 ### Added
