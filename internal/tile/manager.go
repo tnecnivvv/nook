@@ -1,6 +1,7 @@
 package tile
 
 import (
+	"errors"
 	"log"
 
 	"nook/internal/d2d"
@@ -24,17 +25,23 @@ type Manager struct {
 
 	taskbarCreated uint32
 	fgHook         uintptr // foreground changes of all processes
-	showHook       uintptr // windows explorer shows or hides
+	showHook       uintptr // explorer's windows shown or hidden and its icon list rebuilt or sorted
+	dropHook       uintptr // explorer letting go of the mouse, which ends every drag and drop
 	listView       uintptr // explorer's list view with the desktop icons
 	iconsShown     bool    // desktop icons are on, so tiles are shown
 	raised         bool    // "show desktop" covered the tiles, so they are topmost
 	watching       bool    // the desktop is in front, so the layout timer runs
 	busy           bool    // explorer is being asked for the grid or the tiles are being placed
+	hinted         bool    // the sign out hint was shown and no read worked since
+	notify         func(text string)
 }
 
-// New creates a tile for every stack; a tile that fails is logged and left out.
-func New(host, instance uintptr, stacks []*stack.Stack) (*Manager, error) {
-	m := &Manager{host: host, instance: instance, dark: theme.IsDark()}
+// scalingHint asks to sign out while explorer keeps the grid of the old display scaling.
+const scalingHint = "Display scaling changed. Sign out and back in so Nook can place your stacks exactly."
+
+// New creates a tile for every stack; a tile that fails is logged and left out, and notify shows a windows notification.
+func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string)) (*Manager, error) {
+	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify}
 	msg, err := win.RegisterWindowMessage("TaskbarCreated")
 	if err != nil {
 		return nil, err
@@ -55,7 +62,12 @@ func New(host, instance uintptr, stacks []*stack.Stack) (*Manager, error) {
 		m.Close()
 		return nil, err
 	}
-	m.lay = readLayout(p)
+	lay, err := readLayout(p)
+	if err != nil {
+		log.Printf("tiles desktop grid: %v", err)
+	}
+	m.readDone(err)
+	m.lay = lay
 	active = m
 	m.attach()
 	for i, at := range spots(stacks, mons, m.lay) {
@@ -70,7 +82,7 @@ func New(host, instance uintptr, stacks []*stack.Stack) (*Manager, error) {
 	return m, nil
 }
 
-// Handle reacts to the hidden window's messages about explorer restarts, monitors, the theme and the layout timer; it does nothing on a nil manager.
+// Handle reacts to the hidden window's messages about explorer restarts, monitors, the theme and its two timers; it does nothing on a nil manager.
 func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 	if m == nil {
 		return
@@ -91,14 +103,32 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 			m.setDark(dark)
 		}
 	case win.WmTimer:
-		if wParam == layoutTimer {
+		switch wParam {
+		case layoutTimer:
 			m.checkLayout()
+		case iconTimer:
+			// a read still waiting for explorer keeps the timer running, so the tiles dodge right after it.
+			if !m.busy {
+				win.KillTimer(m.host, iconTimer)
+				m.dodge()
+			}
 		}
 	}
 }
 
-// placeAll reads the desktop grid again and puts every tile where its saved position or the first free grid cell says, at the current icon size; a tile being dragged stays with the mouse and a sliding tile ends its slide first.
+// placeAll reads the desktop grid again and puts every tile where its saved position or the first free grid cell says, at the current icon size.
 func (m *Manager) placeAll() {
+	m.relayout(false)
+}
+
+// dodge reads the desktop icons again and lets every tile whose cell an icon took glide into the nearest free cell, which is saved.
+func (m *Manager) dodge() {
+	m.relayout(true)
+}
+
+// relayout reads the desktop grid and moves every tile to its spot, gliding when glide is set and the tile keeps its size; a tile being dragged stays with the mouse and a sliding tile ends its slide first.
+// Note: when explorer gives no grid, every tile stays where it is, also on a monitor that was just removed, until windows moves it from there.
+func (m *Manager) relayout(glide bool) {
 	// placing moves tiles across monitors, and the dpi change that brings must not start another placeAll inside this one.
 	if m.busy {
 		return
@@ -110,7 +140,13 @@ func (m *Manager) placeAll() {
 	}
 	m.busy = true
 	defer func() { m.busy = false }()
-	m.lay = readLayout(primary(mons))
+	lay, err := readLayout(primary(mons))
+	m.readDone(err)
+	if err != nil {
+		log.Printf("tiles desktop grid: %v", err)
+		return
+	}
+	m.lay = lay
 	stacks := make([]*stack.Stack, len(m.tiles))
 	for i, t := range m.tiles {
 		stacks[i] = t.stack
@@ -119,6 +155,10 @@ func (m *Manager) placeAll() {
 		savePos(stacks[i], at)
 		t := m.tiles[i]
 		if t.dragging {
+			continue
+		}
+		if glide && at.dpi == t.dpi && px(m.lay.icon, at.dpi) == t.size {
+			t.slide(win.Point{X: at.x, Y: at.y})
 			continue
 		}
 		t.endSlide()
@@ -136,23 +176,36 @@ func savePos(s *stack.Stack, at spot) {
 	}
 }
 
-// readIcons reads the desktop icons again, so a drop sees icons moved since the last read; on an error or while another read runs it keeps the last grid.
+// readIcons reads the desktop icons again, so a drop sees icons moved since the last read; on an error it keeps the last grid and returns the error, and while another read runs it keeps the last grid.
 // Note: a new icon size or spacing also keeps the last grid, because the tiles are still sized for it; the layout timer places them again within a second.
-func (m *Manager) readIcons(p monitor) {
+func (m *Manager) readIcons(p monitor) error {
 	if m.busy {
-		return
+		return nil
 	}
 	m.busy = true
 	g, err := desktop.Read()
 	m.busy = false
+	m.readDone(err)
 	if err != nil {
 		log.Printf("tiles desktop grid: %v", err)
-		return
+		return err
 	}
 	if float64(g.Icon) != m.lay.icon || g.Cell != m.lay.cell {
-		return
+		return nil
 	}
 	m.lay = newLayout(g, p)
+	return nil
+}
+
+// readDone shows the sign out hint when a read fails with desktop.ErrScaling, once until a read works again.
+func (m *Manager) readDone(err error) {
+	switch {
+	case err == nil:
+		m.hinted = false
+	case errors.Is(err, desktop.ErrScaling) && !m.hinted:
+		m.hinted = true
+		m.notify(scalingHint)
+	}
 }
 
 // centers returns the center of every tile but skip, at the end of its slide for a sliding tile.
@@ -178,7 +231,7 @@ func (m *Manager) setDark(dark bool) {
 	}
 }
 
-// Close stops the timer, removes the hooks, destroys all tiles and frees the graphics; it does nothing on a nil manager.
+// Close stops the timers, removes the hooks, destroys all tiles and frees the graphics; it does nothing on a nil manager.
 func (m *Manager) Close() {
 	if m == nil {
 		return
@@ -187,8 +240,10 @@ func (m *Manager) Close() {
 		active = nil
 	}
 	m.watchLayout(false)
+	win.KillTimer(m.host, iconTimer)
 	unhook(&m.fgHook)
 	unhook(&m.showHook)
+	unhook(&m.dropHook)
 	for _, t := range m.tiles {
 		t.destroy()
 	}

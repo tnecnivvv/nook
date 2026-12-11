@@ -1,8 +1,10 @@
 package tile
 
 import (
+	"errors"
 	"log"
 
+	"nook/internal/desktop"
 	"nook/internal/win"
 )
 
@@ -83,7 +85,7 @@ func (t *Tile) captureLost() {
 	win.InvalidateRect(t.hwnd)
 }
 
-// drop slides the tile into the free grid cell nearest to its center on the monitor under that center and saves the cell; with no free cell it slides back to where the drag began and saves nothing.
+// drop slides the tile into the free grid cell nearest to its center on the monitor under that center and saves the cell; with no free cell it slides back to where the drag began and saves nothing, and while explorer keeps the grid of the old display scaling it saves the tile where it was let go.
 func (t *Tile) drop() {
 	c := win.Point{X: t.x + t.size/2, Y: t.y + t.size/2}
 	mons, err := monitors()
@@ -92,19 +94,23 @@ func (t *Tile) drop() {
 		t.slide(t.from)
 		return
 	}
-	t.m.readIcons(primary(mons))
+	readErr := t.m.readIcons(primary(mons))
 	m, err := monitorAt(c)
 	if err != nil {
 		log.Printf("tile %s drop: %v", t.stack.ID, err)
 		t.slide(t.from)
 		return
 	}
-	to, ok := snap(c, m, t.m.lay, t.m.centers(t))
-	if !ok {
-		t.slide(t.from)
-		return
+	to := win.Point{X: t.x, Y: t.y}
+	// the grid is unknown until the next sign in, and the tile snaps at the next start.
+	if !errors.Is(readErr, desktop.ErrScaling) {
+		var ok bool
+		if to, ok = snap(c, m, t.m.lay, t.m.centers(t)); !ok {
+			t.slide(t.from)
+			return
+		}
+		t.slide(to)
 	}
-	t.slide(to)
 	if err := t.stack.SetPos(toPos(to.X, to.Y, m)); err != nil {
 		log.Printf("tile %s save position: %v", t.stack.ID, err)
 	}

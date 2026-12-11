@@ -25,6 +25,7 @@ const (
 	NifMessage = 0x01
 	NifIcon    = 0x02
 	NifTip     = 0x04
+	NifInfo    = 0x10
 	NifShowTip = 0x80
 
 	NotifyIconVersion4 = 4
@@ -158,18 +159,26 @@ const (
 	SpiSetWorkArea = 0x002F
 
 	EventSystemForeground  = 0x0003
+	EventSystemCaptureEnd  = 0x0009
+	EventObjectCreate      = 0x8000
+	EventObjectDestroy     = 0x8001
 	EventObjectShow        = 0x8002
 	EventObjectHide        = 0x8003
+	EventObjectReorder     = 0x8004
 	WinEventOutOfContext   = 0x0000
 	WinEventSkipOwnProcess = 0x0002
 	ObjIdWindow            = 0
+	ObjIdClient            = -4
 
-	MonitorInfoFPrimary = 1
+	MonitorInfoFPrimary     = 1
+	MonitorDefaultToPrimary = 1
 
 	ulwAlpha   = 0x2
 	acSrcAlpha = 0x1
 
 	spiGetIconTitleLogFont = 0x001F
+
+	smtoAbortIfHung = 0x0002
 )
 
 // Rect is the win32 RECT.

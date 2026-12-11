@@ -32,6 +32,7 @@ var (
 type label struct {
 	t    *Tile
 	hwnd uintptr
+	w    float64 // width in dip the label was last drawn with
 }
 
 // newLabel creates the hidden label of a tile, owned by the tile so windows keeps it right above the tile and its shadow; a stack without a name gets none.
@@ -99,12 +100,22 @@ func (l *label) draw() error {
 	if err != nil {
 		return err
 	}
-	return win.UpdateLayeredWindow(l.hwnd, dc.DC, r.Left, r.Top, pw, ph)
+	if err := win.UpdateLayeredWindow(l.hwnd, dc.DC, r.Left, r.Top, pw, ph); err != nil {
+		return err
+	}
+	l.w = w
+	return nil
 }
 
-// follow moves the label under its tile without drawing it again; it does nothing on a nil label.
+// follow moves the label under its tile, and draws it again when the grid cell and with it the label width changed since the last drawing; it does nothing on a nil label.
 func (l *label) follow() {
 	if l == nil {
+		return
+	}
+	if l.w != l.t.m.lay.label {
+		if err := l.draw(); err != nil {
+			log.Printf("tile %s label: %v", l.t.stack.ID, err)
+		}
 		return
 	}
 	r := labelRect(l.t.x, l.t.y, l.t.size, l.t.dpi, l.t.m.lay.label, l.t.m.labelH)

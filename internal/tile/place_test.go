@@ -42,8 +42,8 @@ func TestSaved(t *testing.T) {
 
 func TestFreeSpots(t *testing.T) {
 	// the measured desktop: icons in the three right columns and a few more elsewhere.
-	icons := []win.Point{{X: 16, Y: 2}, {X: 2248, Y: 2}, {X: 2248, Y: 124}, {X: 2341, Y: 2}, {X: 2341, Y: 124}, {X: 2434, Y: 2},
-		{X: 2434, Y: 124}, {X: 2434, Y: 246}, {X: 2434, Y: 1100}, {X: 2434, Y: 1222}, {X: 1597, Y: 612}}
+	icons := []win.Point{{X: 46, Y: 37}, {X: 2278, Y: 37}, {X: 2278, Y: 159}, {X: 2371, Y: 37}, {X: 2371, Y: 159}, {X: 2464, Y: 37},
+		{X: 2464, Y: 159}, {X: 2464, Y: 281}, {X: 2464, Y: 1135}, {X: 2464, Y: 1257}, {X: 1627, Y: 647}}
 	layV := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 93, Y: 122}, Icons: icons}, monV)
 	small := monitor{work: win.Rect{Right: 100, Bottom: 130}, dpi: 96, primary: true}
 	tiny := monitor{work: win.Rect{Right: 60, Bottom: 60}, dpi: 96, primary: true}
@@ -62,9 +62,9 @@ func TestFreeSpots(t *testing.T) {
 		{"no icons, 100 %", 11, monA, layA, nil,
 			map[int]win.Point{0: {X: 1813, Y: 6}, 1: {X: 1813, Y: 104}, 9: {X: 1813, Y: 888}, 10: {X: 1738, Y: 6}}},
 		{"grid from an icon on a monitor left of the primary", 1, monA,
-			newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: -1907, Y: 2}}}, monA), nil,
+			newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: -1883, Y: 30}}}, monA), nil,
 			map[int]win.Point{0: {X: 1843, Y: 6}}},
-		{"no free cell: first cell", 2, small, newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 13, Y: 2}}}, small), nil,
+		{"no free cell: first cell", 2, small, newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 37, Y: 30}}}, small), nil,
 			map[int]win.Point{0: {X: 13, Y: 6}, 1: {X: 13, Y: 6}}},
 		{"work area smaller than a cell", 1, tiny, newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}}, tiny), nil,
 			map[int]win.Point{0: {X: 0, Y: 6}}},
@@ -85,7 +85,7 @@ func TestFreeSpots(t *testing.T) {
 }
 
 func TestSpots(t *testing.T) {
-	lay := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 1813, Y: 2}}}, monA)
+	lay := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 1837, Y: 30}}}, monA)
 	stacks := []*stack.Stack{
 		{ID: "b2", Name: "games"},
 		{ID: "a1"},
@@ -171,7 +171,7 @@ func TestLabelRect(t *testing.T) {
 
 func TestSpotsSnap(t *testing.T) {
 	// the icon takes the top right cell, x 1813, y 6.
-	lay := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 1813, Y: 2}}}, monA)
+	lay := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 1837, Y: 30}}}, monA)
 	small := monitor{name: `\\.\DISPLAY9`, work: win.Rect{Right: 100, Bottom: 130}, dpi: 96, primary: true}
 	at := func(mon string, x, y int) *stack.Pos { return &stack.Pos{Monitor: mon, X: x, Y: y} }
 	tests := []struct {
@@ -192,7 +192,7 @@ func TestSpotsSnap(t *testing.T) {
 		{"monitor gone: snaps on the primary, keeps the saved monitor", []*stack.Pos{at(`\.\DISPLAY3`, 1700, 200)}, mons, lay,
 			[]spot{{x: 1663, y: 202, dpi: 96}}},
 		{"no free cell: stays where it was saved", []*stack.Pos{at(small.name, 20, 20)}, []monitor{small},
-			newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 13, Y: 2}}}, small),
+			newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 37, Y: 30}}}, small),
 			[]spot{{x: 20, y: 20, dpi: 96}}},
 	}
 	for _, tt := range tests {
@@ -210,9 +210,9 @@ func TestSpotsSnap(t *testing.T) {
 
 func TestSnap(t *testing.T) {
 	// the icon takes the top right cell of monA; tiles there sit at x 13 + 75 * column and y 6 + 98 * row.
-	lay := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 1813, Y: 2}}}, monA)
+	lay := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 1837, Y: 30}}}, monA)
 	// one more icon on monB lines up the grid there.
-	layB := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 1813, Y: 2}, {X: 2100, Y: 50}}}, monA)
+	layB := newLayout(desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 1837, Y: 30}, {X: 2136, Y: 92}}}, monA)
 	tiny := monitor{work: win.Rect{Right: 60, Bottom: 60}, dpi: 96, primary: true}
 	tests := []struct {
 		name   string
