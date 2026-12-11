@@ -122,7 +122,7 @@ func (m *Manager) watchLayout(on bool) {
 	}
 }
 
-// checkLayout reads the icon size and the grid cell and places all tiles again when one of them changed or the layout was guessed; it logs no errors, because it runs every second while the desktop is in front.
+// checkLayout reads the icon size, the grid cell and the arrange flags: a new size or cell, or the first grid after a guessed one, places all tiles again, new flags let them dodge the icons explorer moved; it logs no errors, because it runs every second while the desktop is in front.
 func (m *Manager) checkLayout() {
 	// com handles window messages while it waits for explorer, so a slow explorer would start reads inside reads.
 	if m.busy {
@@ -132,10 +132,15 @@ func (m *Manager) checkLayout() {
 	g, err := desktop.ReadSize()
 	m.busy = false
 	m.readDone(err)
-	if err != nil || (!m.lay.guessed && float64(g.Icon) == m.lay.icon && g.Cell == m.lay.cell) {
-		return
+	switch {
+	case err != nil:
+	case float64(g.Icon) != m.lay.icon || g.Cell != m.lay.cell || m.lay.guessed:
+		m.placeAll()
+	case g.Arrange != m.lay.arrange:
+		// kept right away, so the next check does not start the wait again.
+		m.lay.arrange = g.Arrange
+		m.iconsChanged()
 	}
-	m.placeAll()
 }
 
 // isDesktop reports whether hwnd is one of explorer's desktop windows.

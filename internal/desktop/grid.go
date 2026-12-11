@@ -26,8 +26,11 @@ const (
 // svgioAllView counts all items of the view, not only the selected ones.
 const svgioAllView = 2
 
-// fwfAutoArrange is the folder flag of auto arrange in the view menu of the desktop.
-const fwfAutoArrange = 0x1
+// folder flags that let explorer move icons without an event: auto arrange and align to grid.
+const (
+	fwfAutoArrange = 0x1
+	fwfSnapToGrid  = 0x4
+)
 
 // how many pixels below the reported point explorer draws the top of an icon image: the image edge with auto arrange off, the cell edge with it on.
 const (
@@ -43,7 +46,7 @@ type Grid struct {
 	Icon    int32       // edge of an icon image in dip, as set in the view menu or with ctrl and the mouse wheel
 	Cell    win.Point   // width and height of a grid cell in pixels
 	Icons   []win.Point // center of every icon image in screen pixels
-	Arrange uint32      // auto arrange as folder flag
+	Arrange uint32      // auto arrange and align to grid as folder flags; switching them moves icons without an event
 }
 
 // Read returns the grid with the image center of every icon, from explorer's image rectangles or, when those fail, from the positions it reports.
@@ -82,7 +85,7 @@ func ReadSize() (Grid, error) {
 	return g, err
 }
 
-// size reads the icon size, the grid cell and the auto arrange flag, and returns the dpi of the icon list with them.
+// size reads the icon size, the grid cell and the arrange flags, and returns the dpi of the icon list with them.
 func size(fv *com.Object) (Grid, uint32, error) {
 	dpi, err := listDpi()
 	if err != nil {
@@ -103,7 +106,7 @@ func size(fv *com.Object) (Grid, uint32, error) {
 	if err := com.Check("GetCurrentFolderFlags", hr); err != nil {
 		return Grid{}, 0, err
 	}
-	g.Arrange = flags & fwfAutoArrange
+	g.Arrange = flags & (fwfAutoArrange | fwfSnapToGrid)
 	// tiles are sized and placed with these values, and a zero cell would divide by zero there.
 	if g.Icon <= 0 || g.Cell.X <= 0 || g.Cell.Y <= 0 {
 		return Grid{}, 0, fmt.Errorf("explorer reported icon size %d and grid cell %dx%d", g.Icon, g.Cell.X, g.Cell.Y)

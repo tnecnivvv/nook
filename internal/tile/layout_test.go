@@ -21,6 +21,8 @@ func TestNewLayout(t *testing.T) {
 	}{
 		{"origin from the first icon", desktop.Grid{Icon: 48, Cell: win.Point{X: 93, Y: 122}, Icons: icons}, monV,
 			layout{icon: 48, label: 74.4, cell: win.Point{X: 93, Y: 122}, dpi: 120, origin: win.Point{X: 2278, Y: 37}, icons: icons}},
+		{"arrange flags kept", desktop.Grid{Icon: 48, Cell: win.Point{X: 93, Y: 122}, Icons: icons, Arrange: 0x5}, monV,
+			layout{icon: 48, label: 74.4, cell: win.Point{X: 93, Y: 122}, dpi: 120, origin: win.Point{X: 2278, Y: 37}, icons: icons, arrange: 0x5}},
 		{"no icons, 125 %", desktop.Grid{Icon: 48, Cell: win.Point{X: 93, Y: 122}}, monV,
 			layout{icon: 48, label: 74.4, cell: win.Point{X: 93, Y: 122}, dpi: 120, origin: win.Point{X: 46, Y: 37}}},
 		{"no icons, taskbar at the top", desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}}, monitor{work: win.Rect{Top: 48, Right: 1920, Bottom: 1080}, dpi: 96},
