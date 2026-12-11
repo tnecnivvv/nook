@@ -17,6 +17,9 @@ const (
 	iconSettleMs  = 250
 )
 
+// oleDragClass is the window class of the hidden window that holds the mouse while ole drag and drop runs, and lets go of it at the drop.
+const oleDragClass = "CLIPBRDWNDCLASS"
+
 var (
 	// active is the manager the hook callback reports to; there is one per process.
 	active *Manager
@@ -24,7 +27,7 @@ var (
 	hookProc = windows.NewCallback(winEvent)
 )
 
-// winEvent gets the events of both hooks through the message loop.
+// winEvent gets the events of all hooks through the message loop.
 func winEvent(hook, event, hwnd, object, child, thread, time uintptr) uintptr {
 	m := active
 	if m == nil {
@@ -41,13 +44,20 @@ func winEvent(hook, event, hwnd, object, child, thread, time uintptr) uintptr {
 		if hwnd != 0 && hwnd == m.listView && int32(object) == win.ObjIdClient {
 			m.iconsChanged()
 		}
+	case win.EventSystemCaptureEnd:
+		// explorer sends nothing else when an icon is dropped, also when it lands in the cell of a tile through the label or the cell edge.
+		if className(hwnd) == oleDragClass {
+			m.iconsChanged()
+		}
 	}
 	return 0
 }
 
-// attach finds explorer's desktop icons, hooks the events of the foreground window and of explorer's windows and icon list, and handles the window in front now; it runs at start and after explorer restarts.
+// attach finds explorer's desktop icons, hooks the events of the foreground window, of explorer's windows and icon list and of explorer's drops, and handles the window in front now; it runs at start and after explorer restarts.
+// Note: a drag and drop inside a folder window of explorer ends the same way, so it reads the icons once more and moves no tile unless an icon sits in its cell.
 func (m *Manager) attach() {
 	unhook(&m.showHook)
+	unhook(&m.dropHook)
 	m.listView = desktop.ListView()
 	var err error
 	if m.fgHook == 0 {
@@ -64,6 +74,9 @@ func (m *Manager) attach() {
 	if pid != 0 {
 		if m.showHook, err = win.SetWinEventHook(win.EventObjectCreate, win.EventObjectReorder, hookProc, pid, win.WinEventOutOfContext); err != nil {
 			log.Printf("tiles show hook: %v", err)
+		}
+		if m.dropHook, err = win.SetWinEventHook(win.EventSystemCaptureEnd, win.EventSystemCaptureEnd, hookProc, pid, win.WinEventOutOfContext); err != nil {
+			log.Printf("tiles drop hook: %v", err)
 		}
 	}
 	m.setIconsShown(m.listView == 0 || windows.IsWindowVisible(windows.HWND(m.listView)))

@@ -26,6 +26,7 @@ type Manager struct {
 	taskbarCreated uint32
 	fgHook         uintptr // foreground changes of all processes
 	showHook       uintptr // explorer's windows shown or hidden and its icon list rebuilt or sorted
+	dropHook       uintptr // explorer letting go of the mouse, which ends every drag and drop
 	listView       uintptr // explorer's list view with the desktop icons
 	iconsShown     bool    // desktop icons are on, so tiles are shown
 	raised         bool    // "show desktop" covered the tiles, so they are topmost
@@ -242,6 +243,7 @@ func (m *Manager) Close() {
 	win.KillTimer(m.host, iconTimer)
 	unhook(&m.fgHook)
 	unhook(&m.showHook)
+	unhook(&m.dropHook)
 	for _, t := range m.tiles {
 		t.destroy()
 	}

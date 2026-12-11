@@ -159,6 +159,7 @@ const (
 	SpiSetWorkArea = 0x002F
 
 	EventSystemForeground  = 0x0003
+	EventSystemCaptureEnd  = 0x0009
 	EventObjectCreate      = 0x8000
 	EventObjectDestroy     = 0x8001
 	EventObjectShow        = 0x8002
