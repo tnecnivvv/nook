@@ -23,8 +23,8 @@ type layout struct {
 	label  float64     // width of a label in dip, the width of a grid cell
 	cell   win.Point   // width and height of a grid cell in pixels of the primary monitor
 	dpi    uint32      // dpi of the primary monitor
-	origin win.Point   // one grid point in screen pixels: the left edge of an icon image and the top of its cell
-	icons  []win.Point // grid points of the desktop icons in screen pixels
+	origin win.Point   // center of one icon image in screen pixels
+	icons  []win.Point // image centers of the desktop icons in screen pixels
 }
 
 // readLayout asks explorer for the icon grid and falls back to medium icons when explorer gives none.
@@ -44,7 +44,8 @@ func newLayout(g desktop.Grid, p monitor) layout {
 	if len(g.Icons) > 0 {
 		l.origin = g.Icons[0]
 	} else {
-		l.origin = win.Point{X: p.work.Left + (g.Cell.X-px(l.icon, p.dpi))/2, Y: p.work.Top + gridTop}
+		size := px(l.icon, p.dpi)
+		l.origin = win.Point{X: p.work.Left + (g.Cell.X-size)/2 + size/2, Y: p.work.Top + gridTop + px(imageTop, p.dpi) + size/2}
 	}
 	return l
 }

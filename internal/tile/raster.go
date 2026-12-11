@@ -12,41 +12,35 @@ type raster struct {
 	last   win.Point // column and row of the bottom right cell that lies fully in the work area
 }
 
-// rasterOf returns the grid on m: explorer's cell scaled to the dpi of m, lined up with an icon on m, with the layout origin on the primary monitor, and else with the top left of the work area like explorer's first icon.
+// rasterOf returns the grid on m: explorer's cell scaled to the dpi of m, centered on an icon on m, with the layout origin on the primary monitor, and else starting at the top left of the work area like explorer's first icon.
 func rasterOf(m monitor, lay layout) raster {
 	r := raster{cell: lay.cell, size: px(lay.icon, m.dpi)}
 	if m.dpi != lay.dpi {
 		r.cell = win.Point{X: px(float64(lay.cell.X)*96/float64(lay.dpi), m.dpi), Y: px(float64(lay.cell.Y)*96/float64(lay.dpi), m.dpi)}
 	}
 	r.pad = win.Point{X: (r.cell.X - r.size) / 2, Y: px(imageTop, m.dpi)}
-	origin, ok := r.iconOn(m, lay.icons)
+	c, ok := iconOn(m, lay.icons)
 	switch {
 	case ok:
 	case m.primary:
-		origin = lay.origin
+		c = lay.origin
 	default:
-		origin = win.Point{X: m.work.Left + r.pad.X, Y: m.work.Top + gridTop}
+		c = win.Point{X: m.work.Left + r.pad.X + r.size/2, Y: m.work.Top + gridTop + r.pad.Y + r.size/2}
 	}
-	r.corner = win.Point{X: origin.X - r.pad.X, Y: origin.Y}
+	r.corner = win.Point{X: c.X - r.size/2 - r.pad.X, Y: c.Y - r.size/2 - r.pad.Y}
 	r.first = win.Point{X: ceilDiv(m.work.Left-r.corner.X, r.cell.X), Y: ceilDiv(m.work.Top-r.corner.Y, r.cell.Y)}
 	r.last = win.Point{X: floorDiv(m.work.Right-r.corner.X, r.cell.X) - 1, Y: floorDiv(m.work.Bottom-r.corner.Y, r.cell.Y) - 1}
 	return r
 }
 
-// iconOn returns the grid point of the first icon whose image center lies in the work area of m.
-func (r raster) iconOn(m monitor, icons []win.Point) (win.Point, bool) {
-	for _, g := range icons {
-		c := r.iconCenter(g)
+// iconOn returns the first icon whose image center lies in the work area of m.
+func iconOn(m monitor, icons []win.Point) (win.Point, bool) {
+	for _, c := range icons {
 		if c.X >= m.work.Left && c.X < m.work.Right && c.Y >= m.work.Top && c.Y < m.work.Bottom {
-			return g, true
+			return c, true
 		}
 	}
 	return win.Point{}, false
-}
-
-// iconCenter returns the center of the icon image at grid point g.
-func (r raster) iconCenter(g win.Point) win.Point {
-	return win.Point{X: g.X + r.size/2, Y: g.Y + r.pad.Y + r.size/2}
 }
 
 // at returns the top left of a tile in cell k.
@@ -54,14 +48,14 @@ func (r raster) at(k win.Point) win.Point {
 	return win.Point{X: r.corner.X + k.X*r.cell.X + r.pad.X, Y: r.corner.Y + k.Y*r.cell.Y + r.pad.Y}
 }
 
-// used returns the cells that hold the center of an icon or a point of taken.
+// used returns the cells that hold the image center of an icon or a point of taken.
 func (r raster) used(icons, taken []win.Point) map[win.Point]bool {
 	u := map[win.Point]bool{}
 	mark := func(p win.Point) {
 		u[win.Point{X: floorDiv(p.X-r.corner.X, r.cell.X), Y: floorDiv(p.Y-r.corner.Y, r.cell.Y)}] = true
 	}
-	for _, g := range icons {
-		mark(r.iconCenter(g))
+	for _, p := range icons {
+		mark(p)
 	}
 	for _, p := range taken {
 		mark(p)

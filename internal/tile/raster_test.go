@@ -9,7 +9,7 @@ import (
 
 func TestRasterOf(t *testing.T) {
 	medium := desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}}
-	iconB := desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 2100, Y: 50}, {X: 1813, Y: 2}}}
+	iconB := desktop.Grid{Icon: 48, Cell: win.Point{X: 75, Y: 98}, Icons: []win.Point{{X: 2136, Y: 92}, {X: 1837, Y: 30}}}
 	tests := []struct {
 		name string
 		mon  monitor

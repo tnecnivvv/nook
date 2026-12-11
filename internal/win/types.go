@@ -164,7 +164,8 @@ const (
 	WinEventSkipOwnProcess = 0x0002
 	ObjIdWindow            = 0
 
-	MonitorInfoFPrimary = 1
+	MonitorInfoFPrimary     = 1
+	MonitorDefaultToPrimary = 1
 
 	ulwAlpha   = 0x2
 	acSrcAlpha = 0x1

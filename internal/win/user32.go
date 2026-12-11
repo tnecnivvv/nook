@@ -21,6 +21,7 @@ var (
 	procFindWindowExW              = user32.NewProc("FindWindowExW")
 	procFindWindowW                = user32.NewProc("FindWindowW")
 	procGetCursorPos               = user32.NewProc("GetCursorPos")
+	procGetDpiForWindow            = user32.NewProc("GetDpiForWindow")
 	procGetMessageW                = user32.NewProc("GetMessageW")
 	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
 	procGetSystemMetricsForDpi     = user32.NewProc("GetSystemMetricsForDpi")
@@ -203,6 +204,12 @@ func MonitorFromPoint(p Point, flags uint32) uintptr {
 	// Note: the point goes by value in one register, which is how amd64 passes an 8 byte struct.
 	r, _, _ := procMonitorFromPoint.Call(uintptr(uint32(p.X))|uintptr(uint32(p.Y))<<32, uintptr(flags))
 	return r
+}
+
+// GetDpiForWindow returns the dpi of a window, also of another process, or 0 when hwnd is no window.
+func GetDpiForWindow(hwnd uintptr) uint32 {
+	r, _, _ := procGetDpiForWindow.Call(hwnd)
+	return uint32(r)
 }
 
 // GetMonitorInfo fills the size and work area of a monitor.
