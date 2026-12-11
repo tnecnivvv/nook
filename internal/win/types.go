@@ -159,11 +159,15 @@ const (
 	SpiSetWorkArea = 0x002F
 
 	EventSystemForeground  = 0x0003
+	EventObjectCreate      = 0x8000
+	EventObjectDestroy     = 0x8001
 	EventObjectShow        = 0x8002
 	EventObjectHide        = 0x8003
+	EventObjectReorder     = 0x8004
 	WinEventOutOfContext   = 0x0000
 	WinEventSkipOwnProcess = 0x0002
 	ObjIdWindow            = 0
+	ObjIdClient            = -4
 
 	MonitorInfoFPrimary     = 1
 	MonitorDefaultToPrimary = 1

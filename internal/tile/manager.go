@@ -25,7 +25,7 @@ type Manager struct {
 
 	taskbarCreated uint32
 	fgHook         uintptr // foreground changes of all processes
-	showHook       uintptr // windows explorer shows or hides
+	showHook       uintptr // explorer's windows shown or hidden and its icon list rebuilt or sorted
 	listView       uintptr // explorer's list view with the desktop icons
 	iconsShown     bool    // desktop icons are on, so tiles are shown
 	raised         bool    // "show desktop" covered the tiles, so they are topmost
@@ -81,7 +81,7 @@ func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string)
 	return m, nil
 }
 
-// Handle reacts to the hidden window's messages about explorer restarts, monitors, the theme and the layout timer; it does nothing on a nil manager.
+// Handle reacts to the hidden window's messages about explorer restarts, monitors, the theme and its two timers; it does nothing on a nil manager.
 func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 	if m == nil {
 		return
@@ -102,15 +102,32 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 			m.setDark(dark)
 		}
 	case win.WmTimer:
-		if wParam == layoutTimer {
+		switch wParam {
+		case layoutTimer:
 			m.checkLayout()
+		case iconTimer:
+			// a read still waiting for explorer keeps the timer running, so the tiles dodge right after it.
+			if !m.busy {
+				win.KillTimer(m.host, iconTimer)
+				m.dodge()
+			}
 		}
 	}
 }
 
-// placeAll reads the desktop grid again and puts every tile where its saved position or the first free grid cell says, at the current icon size; a tile being dragged stays with the mouse and a sliding tile ends its slide first.
-// Note: when explorer gives no grid, every tile stays where it is, also on a monitor that was just removed, until windows moves it from there.
+// placeAll reads the desktop grid again and puts every tile where its saved position or the first free grid cell says, at the current icon size.
 func (m *Manager) placeAll() {
+	m.relayout(false)
+}
+
+// dodge reads the desktop icons again and lets every tile whose cell an icon took glide into the nearest free cell, which is saved.
+func (m *Manager) dodge() {
+	m.relayout(true)
+}
+
+// relayout reads the desktop grid and moves every tile to its spot, gliding when glide is set and the tile keeps its size; a tile being dragged stays with the mouse and a sliding tile ends its slide first.
+// Note: when explorer gives no grid, every tile stays where it is, also on a monitor that was just removed, until windows moves it from there.
+func (m *Manager) relayout(glide bool) {
 	// placing moves tiles across monitors, and the dpi change that brings must not start another placeAll inside this one.
 	if m.busy {
 		return
@@ -137,6 +154,10 @@ func (m *Manager) placeAll() {
 		savePos(stacks[i], at)
 		t := m.tiles[i]
 		if t.dragging {
+			continue
+		}
+		if glide && at.dpi == t.dpi && px(m.lay.icon, at.dpi) == t.size {
+			t.slide(win.Point{X: at.x, Y: at.y})
 			continue
 		}
 		t.endSlide()
@@ -209,7 +230,7 @@ func (m *Manager) setDark(dark bool) {
 	}
 }
 
-// Close stops the timer, removes the hooks, destroys all tiles and frees the graphics; it does nothing on a nil manager.
+// Close stops the timers, removes the hooks, destroys all tiles and frees the graphics; it does nothing on a nil manager.
 func (m *Manager) Close() {
 	if m == nil {
 		return
@@ -218,6 +239,7 @@ func (m *Manager) Close() {
 		active = nil
 	}
 	m.watchLayout(false)
+	win.KillTimer(m.host, iconTimer)
 	unhook(&m.fgHook)
 	unhook(&m.showHook)
 	for _, t := range m.tiles {

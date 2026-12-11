@@ -9,10 +9,12 @@ import (
 	"nook/internal/win"
 )
 
-// layoutTimer is the id of the timer on the hidden window that checks the icon size while the desktop is in front.
+// timers on the hidden window: the icon size check while the desktop is in front, and the wait until explorer is done changing the icon list.
 const (
 	layoutTimer   = 1
 	layoutCheckMs = 1000
+	iconTimer     = 2
+	iconSettleMs  = 250
 )
 
 var (
@@ -35,11 +37,15 @@ func winEvent(hook, event, hwnd, object, child, thread, time uintptr) uintptr {
 		if hwnd != 0 && hwnd == m.listView && int32(object) == win.ObjIdWindow {
 			m.setIconsShown(uint32(event) == win.EventObjectShow)
 		}
+	case win.EventObjectCreate, win.EventObjectDestroy, win.EventObjectReorder:
+		if hwnd != 0 && hwnd == m.listView && int32(object) == win.ObjIdClient {
+			m.iconsChanged()
+		}
 	}
 	return 0
 }
 
-// attach finds explorer's desktop icons, hooks the events of the foreground window and of explorer showing or hiding windows, and handles the window in front now; it runs at start and after explorer restarts.
+// attach finds explorer's desktop icons, hooks the events of the foreground window and of explorer's windows and icon list, and handles the window in front now; it runs at start and after explorer restarts.
 func (m *Manager) attach() {
 	unhook(&m.showHook)
 	m.listView = desktop.ListView()
@@ -56,7 +62,7 @@ func (m *Manager) attach() {
 		}
 	}
 	if pid != 0 {
-		if m.showHook, err = win.SetWinEventHook(win.EventObjectShow, win.EventObjectHide, hookProc, pid, win.WinEventOutOfContext); err != nil {
+		if m.showHook, err = win.SetWinEventHook(win.EventObjectCreate, win.EventObjectReorder, hookProc, pid, win.WinEventOutOfContext); err != nil {
 			log.Printf("tiles show hook: %v", err)
 		}
 	}
@@ -77,6 +83,14 @@ func (m *Manager) setIconsShown(on bool) {
 	m.iconsShown = on
 	for _, t := range m.tiles {
 		t.setVisible(on)
+	}
+}
+
+// iconsChanged starts the wait of 250 ms again, after which the tiles dodge the icons that landed in their cells; explorer rebuilds the list with one event per icon, so this gives one read.
+// Note: explorer sends no event for an icon a program moves without rebuilding the list, so a tile notices it only at the next event.
+func (m *Manager) iconsChanged() {
+	if err := win.SetTimer(m.host, iconTimer, iconSettleMs); err != nil {
+		log.Printf("tiles icon timer: %v", err)
 	}
 }
 
