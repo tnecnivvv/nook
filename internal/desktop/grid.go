@@ -3,6 +3,7 @@ package desktop
 import (
 	"errors"
 	"fmt"
+	"log"
 	"syscall"
 	"unsafe"
 
@@ -42,7 +43,7 @@ type Grid struct {
 	Arrange uint32      // auto arrange as folder flag
 }
 
-// Read returns the grid with the image center of every icon.
+// Read returns the grid with the image center of every icon, from explorer's image rectangles or, when those fail, from the positions it reports.
 func Read() (Grid, error) {
 	fv, err := open()
 	if err != nil {
@@ -53,6 +54,10 @@ func Read() (Grid, error) {
 	if err != nil {
 		return Grid{}, err
 	}
+	if g.Icons, err = imageCenters(ListView()); err == nil {
+		return g, nil
+	}
+	log.Printf("desktop icon rectangles, falling back to positions: %v", err)
 	if g.Icons, err = icons(fv); err != nil {
 		return Grid{}, err
 	}
@@ -63,7 +68,7 @@ func Read() (Grid, error) {
 	return g, nil
 }
 
-// ReadSize returns the grid without the icon positions, which cost two calls into explorer per icon.
+// ReadSize returns the grid without the icon centers, which cost three calls into explorer per icon.
 func ReadSize() (Grid, error) {
 	fv, err := open()
 	if err != nil {

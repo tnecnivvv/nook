@@ -171,6 +171,8 @@ const (
 	acSrcAlpha = 0x1
 
 	spiGetIconTitleLogFont = 0x001F
+
+	smtoAbortIfHung = 0x0002
 )
 
 // Rect is the win32 RECT.

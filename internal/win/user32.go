@@ -30,6 +30,7 @@ var (
 	procInvalidateRect             = user32.NewProc("InvalidateRect")
 	procKillTimer                  = user32.NewProc("KillTimer")
 	procLoadCursorW                = user32.NewProc("LoadCursorW")
+	procMapWindowPoints            = user32.NewProc("MapWindowPoints")
 	procMonitorFromPoint           = user32.NewProc("MonitorFromPoint")
 	procPostMessageW               = user32.NewProc("PostMessageW")
 	procPostQuitMessage            = user32.NewProc("PostQuitMessage")
@@ -37,6 +38,7 @@ var (
 	procRegisterWindowMessageW     = user32.NewProc("RegisterWindowMessageW")
 	procReleaseCapture             = user32.NewProc("ReleaseCapture")
 	procSendMessageW               = user32.NewProc("SendMessageW")
+	procSendMessageTimeoutW        = user32.NewProc("SendMessageTimeoutW")
 	procSetCapture                 = user32.NewProc("SetCapture")
 	procSetForegroundWindow        = user32.NewProc("SetForegroundWindow")
 	procSetLayeredWindowAttributes = user32.NewProc("SetLayeredWindowAttributes")
@@ -325,6 +327,20 @@ func ReleaseCapture() {
 func SendMessage(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	r, _, _ := procSendMessageW.Call(hwnd, uintptr(msg), wParam, lParam)
 	return r
+}
+
+// SendMessageTimeout sends a message to a window of another process and gives up after ms milliseconds, or right away while that process hangs.
+func SendMessageTimeout(hwnd uintptr, msg uint32, wParam, lParam uintptr, ms uint32) (uintptr, error) {
+	var result uintptr
+	if r, _, err := procSendMessageTimeoutW.Call(hwnd, uintptr(msg), wParam, lParam, smtoAbortIfHung, uintptr(ms), uintptr(unsafe.Pointer(&result))); r == 0 {
+		return 0, err
+	}
+	return result, nil
+}
+
+// MapWindowRect turns r from the client coordinates of window from into those of window to, or into screen coordinates when to is 0.
+func MapWindowRect(from, to uintptr, r *Rect) {
+	_, _, _ = procMapWindowPoints.Call(from, to, uintptr(unsafe.Pointer(r)), 2)
 }
 
 // SetWinEventHook calls cb for the events first to last of process pid, or of all processes for pid 0, from this thread's message loop; cb is a windows.NewCallback with seven uintptr arguments.
