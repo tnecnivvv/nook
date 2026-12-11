@@ -85,6 +85,15 @@ func (t *Tray) Handle(msg uint32, wParam, lParam uintptr) bool {
 	return false
 }
 
+// Notify shows text as a windows notification of the tray icon.
+func (t *Tray) Notify(text string) {
+	data := t.data(win.NifInfo)
+	copy(data.Info[:len(data.Info)-1], utf16.Encode([]rune(text)))
+	if err := win.ShellNotifyIcon(win.NimModify, &data); err != nil {
+		log.Printf("tray notify: %v", err)
+	}
+}
+
 // refreshIcon reloads the icon for the current dpi and swaps it in.
 func (t *Tray) refreshIcon() {
 	if err := t.loadIcon(); err != nil {

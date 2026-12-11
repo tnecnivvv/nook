@@ -25,6 +25,7 @@ const (
 	NifMessage = 0x01
 	NifIcon    = 0x02
 	NifTip     = 0x04
+	NifInfo    = 0x10
 	NifShowTip = 0x80
 
 	NotifyIconVersion4 = 4

@@ -35,6 +35,9 @@ const (
 	imageBelowCell = 2
 )
 
+// ErrScaling is the error of a read while explorer still reports the grid of the display scaling before the last change, which lasts until the next sign in.
+var ErrScaling = errors.New("explorer still reports the grid of the previous display scaling")
+
 // Grid is how explorer lays out the desktop icons.
 type Grid struct {
 	Icon    int32       // edge of an icon image in dip, as set in the view menu or with ctrl and the mouse wheel
@@ -108,7 +111,7 @@ func size(fv *com.Object) (Grid, uint32, error) {
 	return g, dpi, nil
 }
 
-// listDpi returns the dpi of explorer's icon list and fails while it differs from the primary monitor, because after a change of the scaling explorer reports the old dpi and cell for a few minutes but already draws the new grid.
+// listDpi returns the dpi of explorer's icon list and fails with ErrScaling while it differs from the primary monitor, because after a change of the scaling without signing out explorer reports the old dpi and cell for hours but already draws the new grid.
 func listDpi() (uint32, error) {
 	list := ListView()
 	if list == 0 {
@@ -119,7 +122,7 @@ func listDpi() (uint32, error) {
 		return 0, err
 	}
 	if dpi := win.GetDpiForWindow(list); dpi != primary {
-		return 0, fmt.Errorf("explorer's icon list has dpi %d, the primary monitor %d", dpi, primary)
+		return 0, fmt.Errorf("%w: icon list dpi %d, primary monitor %d", ErrScaling, dpi, primary)
 	}
 	return primary, nil
 }

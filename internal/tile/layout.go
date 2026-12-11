@@ -1,8 +1,6 @@
 package tile
 
 import (
-	"log"
-
 	"nook/internal/desktop"
 	"nook/internal/win"
 )
@@ -19,22 +17,24 @@ const gridTop = 2
 
 // layout is the grid of the desktop icons that sizes and places the tiles.
 type layout struct {
-	icon   float64     // edge of a tile in dip, the size of the desktop icons
-	label  float64     // width of a label in dip, the width of a grid cell
-	cell   win.Point   // width and height of a grid cell in pixels of the primary monitor
-	dpi    uint32      // dpi of the primary monitor
-	origin win.Point   // center of one icon image in screen pixels
-	icons  []win.Point // image centers of the desktop icons in screen pixels
+	icon    float64     // edge of a tile in dip, the size of the desktop icons
+	label   float64     // width of a label in dip, the width of a grid cell
+	cell    win.Point   // width and height of a grid cell in pixels of the primary monitor
+	dpi     uint32      // dpi of the primary monitor
+	origin  win.Point   // center of one icon image in screen pixels
+	icons   []win.Point // image centers of the desktop icons in screen pixels
+	guessed bool        // medium icons, because explorer gave no grid at start; the layout check replaces it as soon as explorer gives one
 }
 
-// readLayout asks explorer for the icon grid and falls back to medium icons when explorer gives none.
-func readLayout(p monitor) layout {
+// readLayout asks explorer for the icon grid; when explorer gives none it returns the error with a guessed layout of medium icons.
+func readLayout(p monitor) (layout, error) {
 	g, err := desktop.Read()
 	if err != nil {
-		log.Printf("tiles desktop grid: %v", err)
-		g = desktop.Grid{Icon: fallbackIcon, Cell: win.Point{X: px(fallbackCellW, p.dpi), Y: px(fallbackCellH, p.dpi)}}
+		l := newLayout(desktop.Grid{Icon: fallbackIcon, Cell: win.Point{X: px(fallbackCellW, p.dpi), Y: px(fallbackCellH, p.dpi)}}, p)
+		l.guessed = true
+		return l, err
 	}
-	return newLayout(g, p)
+	return newLayout(g, p), nil
 }
 
 // newLayout turns explorer's grid into a layout for the primary monitor p; without icons the grid starts at the top left of p's work area like explorer's first icon.
