@@ -1,0 +1,127 @@
+package popup
+
+import (
+	"golang.org/x/sys/windows"
+
+	"nook/internal/win"
+)
+
+const (
+	panelClass = "Nook.Popup"
+	scrimClass = "Nook.Veil"
+)
+
+var (
+	// current is the popup the window procedures work on; there is one per process.
+	current *Popup
+	// the procedures are created once, because go allows only a limited number of callbacks.
+	panelProc = windows.NewCallback(panelWndProc)
+	scrimProc = windows.NewCallback(scrimWndProc)
+)
+
+func registerClasses(instance uintptr) error {
+	for _, c := range []struct {
+		name string
+		proc uintptr
+	}{{panelClass, panelProc}, {scrimClass, scrimProc}} {
+		n, err := windows.UTF16PtrFromString(c.name)
+		if err != nil {
+			return err
+		}
+		wc := win.WndClassEx{WndProc: c.proc, Instance: instance, Cursor: win.LoadCursor(win.IdcArrow), ClassName: n}
+		if _, err := win.RegisterClassEx(&wc); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// createWindows creates the hidden veil over the work area and the hidden panel of pw x ph pixels.
+func (p *Popup) createWindows(pw, ph int32) error {
+	w := p.work
+	var err error
+	if p.scrim, err = p.newWindow(scrimClass, win.WsExToolWindow|win.WsExTopmost|win.WsExNoActivate, w.Left, w.Top, w.Right-w.Left, w.Bottom-w.Top, win.DwmwcpDoNotRound); err != nil {
+		return err
+	}
+	// dwm shows acrylic only on active windows, and the veil is never activated.
+	win.SendMessage(p.scrim, win.WmNcActivate, 1, 0)
+	p.panel, err = p.newWindow(panelClass, win.WsExToolWindow|win.WsExTopmost, p.x, p.y, pw, ph, win.DwmwcpRound)
+	return err
+}
+
+// newWindow creates a hidden acrylic window with the dark or light frame.
+func (p *Popup) newWindow(class string, ex uint32, x, y, w, h int32, corners uint32) (uintptr, error) {
+	hwnd, err := win.CreateWindowEx(ex, class, "", win.WsPopup, x, y, w, h, 0, p.instance)
+	if err != nil {
+		return 0, err
+	}
+	dark := uint32(0)
+	if p.dark {
+		dark = 1
+	}
+	attrs := [][2]uint32{
+		{win.DwmwaTransitionsForceDisabled, 1},
+		{win.DwmwaUseImmersiveDarkMode, dark},
+		{win.DwmwaWindowCornerPreference, corners},
+		{win.DwmwaSystemBackdropType, win.DwmsbtTransientWindow},
+	}
+	for _, a := range attrs {
+		if err := win.DwmSetWindowAttribute(hwnd, a[0], a[1]); err != nil {
+			_ = win.DestroyWindow(hwnd)
+			return 0, err
+		}
+	}
+	if err := win.DwmExtendFrameIntoClientArea(hwnd, &win.Margins{Left: -1, Right: -1, Top: -1, Bottom: -1}); err != nil {
+		_ = win.DestroyWindow(hwnd)
+		return 0, err
+	}
+	return hwnd, nil
+}
+
+func panelWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
+	p := current
+	if p == nil || p.panel == 0 || p.panel != hwnd {
+		return win.DefWindowProc(hwnd, msg, wParam, lParam)
+	}
+	switch uint32(msg) {
+	case win.WmEraseBkgnd:
+		return 1
+	case win.WmPaint:
+		p.paintPanel()
+		return 0
+	case win.WmNcActivate:
+		// always drawn as active, so the acrylic stays while a started program takes the focus.
+		return win.DefWindowProc(hwnd, msg, 1, lParam)
+	case win.WmActivate:
+		if wParam&0xFFFF == win.WaInactive {
+			p.Close()
+		}
+	case win.WmKeyDown:
+		p.key(wParam)
+		return 0
+	}
+	return win.DefWindowProc(hwnd, msg, wParam, lParam)
+}
+
+func scrimWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
+	p := current
+	if p == nil || p.scrim == 0 || p.scrim != hwnd {
+		return win.DefWindowProc(hwnd, msg, wParam, lParam)
+	}
+	switch uint32(msg) {
+	case win.WmEraseBkgnd:
+		return 1
+	case win.WmPaint:
+		p.paintScrim()
+		return 0
+	case win.WmNcActivate:
+		// always drawn as active, because the veil is never activated and dwm shows acrylic only on active windows.
+		return win.DefWindowProc(hwnd, msg, 1, lParam)
+	case win.WmMouseActivate:
+		return win.MaNoActivate
+	case win.WmLButtonDown, win.WmRButtonDown:
+		p.Close()
+		return 0
+	}
+	return win.DefWindowProc(hwnd, msg, wParam, lParam)
+}

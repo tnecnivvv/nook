@@ -1,0 +1,266 @@
+package popup
+
+import (
+	"errors"
+	"log"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"nook/internal/d2d"
+	"nook/internal/stack"
+	"nook/internal/theme"
+	"nook/internal/win"
+)
+
+// Anchor is the tile a popup opens from.
+type Anchor interface {
+	Stack() *stack.Stack
+	Rect() win.Rect // in screen pixels
+	DPI() uint32
+	Lift(on bool) // keeps the tile above the veil while the popup is open
+	Renamed()     // draws the tile's label again
+	Refresh()     // loads the tile's mini icons again
+}
+
+type state int
+
+const (
+	closed state = iota
+	opening
+	open
+	closing
+)
+
+// Popup is the panel of one open stack with its veil; there is one per process, and while closed it holds no window and no graphics.
+type Popup struct {
+	host, instance uintptr
+	factory        *d2d.Factory
+	write          *d2d.WriteFactory
+	titleFormat    *d2d.TextFormat
+	labelFormat    *d2d.TextFormat
+	taskbarCreated uint32
+	icons          *iconCache
+
+	a        Anchor
+	st       state
+	dark     bool
+	dpi      uint32
+	work     win.Rect // work area of the tile's monitor in pixels
+	g        grid
+	x, y     int32   // panel top left in pixels
+	w, h     float32 // panel size in dip
+	ax, ay   float32 // point the content zooms out of, in dip
+	e        float64 // how far open, 0 to 1
+	scroll   float32 // content offset in dip
+	names    []string
+	iconSize int // icon size in pixels
+
+	panel, scrim uintptr
+	gfx          *graphics
+}
+
+// graphics are the direct2d objects of one open popup.
+type graphics struct {
+	panel, scrim *d2d.Target
+	plate        *d2d.Gradient
+	icons        []*d2d.Bitmap
+}
+
+// title and label fonts.
+var (
+	titleFormat = d2d.Format{Family: "Segoe UI Variable Display", Size: 20, Weight: d2d.Semibold, Center: true, Middle: true, Ellipsis: true}
+	labelFormat = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Wrap: true, Ellipsis: true}
+)
+
+// New prepares the popup with the factories it shares with the tiles; host is the hidden window that gets the popup's messages.
+func New(host, instance uintptr, factory *d2d.Factory, write *d2d.WriteFactory) (*Popup, error) {
+	if factory == nil || write == nil {
+		return nil, errors.New("no graphics to draw the popup with")
+	}
+	msg, err := win.RegisterWindowMessage("TaskbarCreated")
+	if err != nil {
+		return nil, err
+	}
+	if err := registerClasses(instance); err != nil {
+		return nil, err
+	}
+	p := &Popup{host: host, instance: instance, factory: factory, write: write, taskbarCreated: msg, icons: newIconCache(host)}
+	if p.titleFormat, err = write.NewFormat(titleFormat); err != nil {
+		return nil, err
+	}
+	if p.labelFormat, err = write.NewFormat(labelFormat); err != nil {
+		p.titleFormat.Release()
+		return nil, err
+	}
+	current = p
+	return p, nil
+}
+
+// Preload loads the popup icons of a tile's stack in the background, at the size for the tile's monitor; it does nothing on a nil popup.
+func (p *Popup) Preload(a Anchor) {
+	if p == nil {
+		return
+	}
+	p.icons.want(a.Stack(), int(px(iconSize, a.DPI())))
+}
+
+// Open opens the popup of a tile, or closes it when it is open; a stack without shortcuts opens nothing, and it does nothing on a nil popup.
+func (p *Popup) Open(a Anchor) {
+	if p == nil {
+		return
+	}
+	switch p.st {
+	case closing:
+		return
+	case opening, open:
+		p.Close()
+		return
+	}
+	if err := p.open(a); err != nil {
+		log.Printf("popup: %v", err)
+		p.destroy()
+	}
+}
+
+// Close closes the popup; it does nothing on a nil or closed popup.
+func (p *Popup) Close() {
+	if p == nil || p.st == closed || p.st == closing {
+		return
+	}
+	p.destroy()
+}
+
+// Destroy closes the popup at once and frees its fonts; it does nothing on a nil popup.
+func (p *Popup) Destroy() {
+	if p == nil {
+		return
+	}
+	p.destroy()
+	p.titleFormat.Release()
+	p.labelFormat.Release()
+	p.titleFormat, p.labelFormat = nil, nil
+	if current == p {
+		current = nil
+	}
+}
+
+// Handle reacts to the hidden window's messages: loaded icons, and explorer restarts and display, work area or theme changes, which close the popup at once; it reports whether the message was the popup's own and does nothing on a nil popup.
+func (p *Popup) Handle(msg uint32, wParam, lParam uintptr) bool {
+	if p == nil {
+		return false
+	}
+	switch msg {
+	case wmIcons:
+		p.iconsLoaded()
+		return true
+	case p.taskbarCreated, win.WmDisplayChange:
+		p.destroy()
+	case win.WmSettingChange:
+		if wParam == win.SpiSetWorkArea || theme.IsDark() != p.dark {
+			p.destroy()
+		}
+	}
+	return false
+}
+
+func (p *Popup) open(a Anchor) error {
+	s := a.Stack()
+	before := slices.Clone(s.Items)
+	if err := s.Reconcile(); err != nil {
+		log.Printf("popup %s reconcile: %v", s.ID, err)
+	}
+	if !slices.Equal(before, s.Items) {
+		a.Refresh()
+	}
+	if len(s.Items) == 0 {
+		return nil
+	}
+	tile := a.Rect()
+	mon := win.MonitorFromPoint(win.Point{X: (tile.Left + tile.Right) / 2, Y: (tile.Top + tile.Bottom) / 2}, win.MonitorDefaultToNearest)
+	var mi win.MonitorInfo
+	if err := win.GetMonitorInfo(mon, &mi); err != nil {
+		return err
+	}
+	dpi, err := win.DpiForMonitor(mon)
+	if err != nil {
+		return err
+	}
+	p.a, p.dpi, p.work, p.dark = a, dpi, mi.Work, theme.IsDark()
+	p.g = newGrid(len(s.Items))
+	p.w, p.h = p.g.size()
+	pw, ph := px(p.w, dpi), px(p.h, dpi)
+	var right bool
+	p.x, p.y, right = place(tile, p.work, pw, ph, px(tileGap, dpi))
+	p.ax, p.ay = anchor(tile, p.x, p.y, right, p.w, p.h, dpi)
+	p.scroll = 0
+	p.names = make([]string, len(s.Items))
+	for i, it := range s.Items {
+		p.names[i] = strings.TrimSuffix(it.File, filepath.Ext(it.File))
+	}
+	p.iconSize = int(px(iconSize, dpi))
+	p.icons.prune(s, p.iconSize)
+	p.icons.want(s, p.iconSize)
+	if err := p.createWindows(pw, ph); err != nil {
+		return err
+	}
+	if err := p.newGraphics(pw, ph); err != nil {
+		return err
+	}
+	win.ShowWindow(p.scrim, win.SwShowNoActivate)
+	a.Lift(true)
+	win.ShowWindow(p.panel, win.SwShow)
+	win.SetForegroundWindow(p.panel)
+	p.st, p.e = open, 1
+	return nil
+}
+
+func (p *Popup) newGraphics(pw, ph int32) error {
+	g := &graphics{}
+	p.gfx = g
+	var err error
+	if g.panel, err = p.factory.NewTarget(p.panel, uint32(pw), uint32(ph), p.dpi); err != nil {
+		return err
+	}
+	ww, wh := p.work.Right-p.work.Left, p.work.Bottom-p.work.Top
+	if g.scrim, err = p.factory.NewTarget(p.scrim, uint32(ww), uint32(wh), 96); err != nil {
+		return err
+	}
+	pal := p.palette()
+	if g.plate, err = g.panel.NewGradient(pal.plateTop, pal.plateBottom); err != nil {
+		return err
+	}
+	g.icons = make([]*d2d.Bitmap, len(p.names))
+	for i := range p.names {
+		p.makeBitmap(i)
+	}
+	return nil
+}
+
+// destroy closes the popup at once: frees the graphics, destroys the windows and puts the tile back.
+func (p *Popup) destroy() {
+	if p.gfx != nil {
+		for _, b := range p.gfx.icons {
+			b.Release()
+		}
+		p.gfx.plate.Release()
+		p.gfx.scrim.Release()
+		p.gfx.panel.Release()
+		p.gfx = nil
+	}
+	panel, scrim := p.panel, p.scrim
+	// cleared first, so the messages DestroyWindow sends no longer reach the popup.
+	p.panel, p.scrim = 0, 0
+	for _, h := range []uintptr{panel, scrim} {
+		if h == 0 {
+			continue
+		}
+		if err := win.DestroyWindow(h); err != nil {
+			log.Printf("popup destroy: %v", err)
+		}
+	}
+	if p.a != nil {
+		p.a.Lift(false)
+	}
+	p.a, p.st, p.e = nil, closed, 0
+}

@@ -127,6 +127,7 @@ const (
 	DwmwaUseImmersiveDarkMode     = 20
 	DwmwaWindowCornerPreference   = 33
 	DwmwaSystemBackdropType       = 38
+	DwmwcpDoNotRound              = 1
 	DwmwcpRound                   = 2
 	DwmsbtTransientWindow         = 3
 )
@@ -143,7 +144,8 @@ const (
 
 	MaNoActivate = 3
 
-	SwHide = 0
+	SwHide           = 0
+	SwShowNoActivate = 4
 
 	SwpNoMove     = 0x0002
 	SwpShowWindow = 0x0040

@@ -2,6 +2,8 @@
 package popup
 
 import (
+	"math"
+
 	"nook/internal/d2d"
 	"nook/internal/win"
 )
@@ -80,6 +82,12 @@ func (g grid) content() d2d.RectF {
 	return d2d.RectF{Top: titleH, Right: w, Bottom: h - padBottom}
 }
 
+// title is the title zone in dip.
+func (g grid) title() d2d.RectF {
+	w, _ := g.size()
+	return d2d.RectF{Left: padX, Right: w - padX, Bottom: titleH}
+}
+
 // at returns the entry whose plate or label is under a panel point in dip at a scroll offset, or -1.
 func (g grid) at(x, y, scroll float32) int {
 	if c := g.content(); y < c.Top || y >= c.Bottom {
@@ -148,4 +156,9 @@ func move(i, n, cols, dx, dy int) int {
 		}
 	}
 	return i
+}
+
+// px turns dip into pixels at dpi.
+func px(dip float32, dpi uint32) int32 {
+	return int32(math.Round(float64(dip) * float64(dpi) / 96))
 }

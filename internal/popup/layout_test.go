@@ -136,3 +136,22 @@ func TestMove(t *testing.T) {
 		}
 	}
 }
+
+func TestPx(t *testing.T) {
+	tests := []struct {
+		dip  float32
+		dpi  uint32
+		want int32
+	}{
+		{54, 96, 54},
+		{54, 120, 68}, // 67.5 rounds up
+		{54, 144, 81},
+		{8, 168, 14},
+		{0, 120, 0},
+	}
+	for _, tt := range tests {
+		if got := px(tt.dip, tt.dpi); got != tt.want {
+			t.Errorf("px(%v, %d) = %d, want %d", tt.dip, tt.dpi, got, tt.want)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"nook/internal/app"
 	"nook/internal/com"
 	"nook/internal/msgwin"
+	"nook/internal/popup"
 	"nook/internal/stack"
 	"nook/internal/tile"
 	"nook/internal/tray"
@@ -70,10 +71,14 @@ func run() int {
 	// t stays nil while the window is created, because windows already sends messages during CreateWindowEx.
 	var t *tray.Tray
 	var tiles *tile.Manager
+	var pop *popup.Popup
 	var quit func()
 	w, err := msgwin.New(hostClass, func(msg uint32, wParam, lParam uintptr) bool {
 		if t == nil {
 			return false
+		}
+		if pop.Handle(msg, wParam, lParam) {
+			return true
 		}
 		// the tiles only watch these messages, so the tray still gets every one of them.
 		tiles.Handle(msg, wParam, lParam)
@@ -89,6 +94,8 @@ func run() int {
 		return 1
 	}
 	quit = func() {
+		pop.Destroy()
+		pop = nil
 		tiles.Close()
 		tiles = nil
 		t.Remove()
@@ -105,8 +112,14 @@ func run() int {
 		return 1
 	}
 	// without tiles nook keeps running, so it can still be quit from the tray.
-	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify, nil); err != nil {
+	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify, func(a *tile.Tile) { pop.Open(a) }); err != nil {
 		log.Printf("tiles: %v", err)
+	} else {
+		factory, write := tiles.Graphics()
+		if pop, err = popup.New(w.HWnd, w.Instance, factory, write); err != nil {
+			log.Printf("popup: %v", err)
+		}
+		tiles.Each(func(a *tile.Tile) { pop.Preload(a) })
 	}
 
 	code, err := msgwin.Run()
