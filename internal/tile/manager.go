@@ -6,6 +6,7 @@ import (
 
 	"nook/internal/d2d"
 	"nook/internal/desktop"
+	"nook/internal/icon"
 	"nook/internal/stack"
 	"nook/internal/theme"
 	"nook/internal/win"
@@ -22,6 +23,7 @@ type Manager struct {
 	lay         layout
 	dark        bool
 	tiles       []*Tile
+	icons       *icon.Loader[iconKey]
 
 	taskbarCreated uint32
 	fgHook         uintptr // foreground changes of all processes
@@ -43,7 +45,7 @@ const scalingHint = "Display scaling changed. Sign out and back in so Nook can p
 
 // New creates a tile for every stack; a tile that fails is logged and left out, notify shows a windows notification and open gets the tile that was clicked.
 func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string), open func(t *Tile)) (*Manager, error) {
-	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify, open: open}
+	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify, open: open, icons: icon.NewLoader[iconKey](host, wmIcons)}
 	msg, err := win.RegisterWindowMessage("TaskbarCreated")
 	if err != nil {
 		return nil, err
@@ -95,6 +97,8 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 		m.attach()
 		m.setRaised(false)
 		m.placeAll()
+	case wmIcons:
+		m.iconsLoaded()
 	case win.WmDisplayChange:
 		m.placeAll()
 	case win.WmSettingChange:
