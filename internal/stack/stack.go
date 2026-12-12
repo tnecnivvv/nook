@@ -2,12 +2,11 @@
 package stack
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,10 +72,8 @@ func Create(name string) (*Stack, error) {
 
 // newID returns 8 random hex characters.
 func newID() string {
-	b := make([]byte, 4)
-	// crypto/rand.Read never returns an error since go 1.24.
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
+	// ids only have to differ, and crypto/rand would reserve 32 MB of memory for every nook process.
+	return fmt.Sprintf("%08x", rand.Uint32())
 }
 
 // Load reads a stack and reconciles it with its items folder.
