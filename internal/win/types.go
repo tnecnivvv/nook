@@ -193,6 +193,11 @@ const (
 	seeMaskNoAsync  = 0x00000100
 	seeMaskFlagNoUI = 0x00000400
 	swShowNormal    = 1
+
+	slrNoUI     = 0x0001
+	slrNoUpdate = 0x0008
+
+	sFalse = 1
 )
 
 // Rect is the win32 RECT.

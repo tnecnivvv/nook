@@ -1,6 +1,9 @@
 package win
 
 import (
+	"errors"
+	"path/filepath"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -35,11 +38,18 @@ type shellExecuteInfo struct {
 	process    uintptr
 }
 
-// ShellExecute opens a file with its default action, like a double click in explorer, and waits until the start is handed over; it shows no error dialog, and a cancelled admin prompt returns ERROR_CANCELLED.
+// ErrTargetMissing says that a shortcut points to something that does not exist.
+var ErrTargetMissing = errors.New("the target of the shortcut is missing")
+
+// ShellExecute opens a file with its default action, like a double click in explorer, and waits until the start is handed over; it shows no error dialog, a cancelled admin prompt returns ERROR_CANCELLED and a .lnk without its target ErrTargetMissing.
 func ShellExecute(path string) error {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return err
+	}
+	// ShellExecuteEx searches for twice as long and then returns ERROR_CANCELLED, the same as for a cancelled admin prompt.
+	if strings.EqualFold(filepath.Ext(path), ".lnk") && targetMissing(path) {
+		return ErrTargetMissing
 	}
 	info := shellExecuteInfo{mask: seeMaskNoAsync | seeMaskFlagNoUI, file: p, show: swShowNormal}
 	info.size = uint32(unsafe.Sizeof(info))
