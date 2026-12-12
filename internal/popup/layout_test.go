@@ -1,0 +1,138 @@
+package popup
+
+import (
+	"testing"
+
+	"nook/internal/win"
+)
+
+func TestNewGrid(t *testing.T) {
+	tests := []struct {
+		n                 int
+		cols, rows, shown int
+		w, h              float32
+	}{
+		{n: 1, cols: 2, rows: 1, shown: 1, w: 240, h: 196},
+		{n: 4, cols: 2, rows: 2, shown: 2, w: 240, h: 318},
+		{n: 5, cols: 3, rows: 2, shown: 2, w: 340, h: 318},
+		{n: 9, cols: 3, rows: 3, shown: 3, w: 340, h: 440},
+		{n: 10, cols: 4, rows: 3, shown: 3, w: 440, h: 440},
+		{n: 16, cols: 4, rows: 4, shown: 4, w: 440, h: 562},
+		{n: 20, cols: 4, rows: 5, shown: 4, w: 440, h: 562},
+	}
+	for _, tt := range tests {
+		g := newGrid(tt.n)
+		w, h := g.size()
+		if g.cols != tt.cols || g.rows != tt.rows || g.shown != tt.shown || w != tt.w || h != tt.h {
+			t.Errorf("newGrid(%d) = %d cols, %d rows, %d shown, %vx%v; want %d, %d, %d, %vx%v",
+				tt.n, g.cols, g.rows, g.shown, w, h, tt.cols, tt.rows, tt.shown, tt.w, tt.h)
+		}
+	}
+}
+
+func TestCells(t *testing.T) {
+	g := newGrid(16)
+	if p := g.plate(5); p.Left != 134 || p.Top != 178 || p.Right != 206 || p.Bottom != 250 {
+		t.Errorf("plate(5) = %+v", p)
+	}
+	if ic := g.icon(5); ic.Left != 143 || ic.Top != 187 || ic.Right != 197 || ic.Bottom != 241 {
+		t.Errorf("icon(5) = %+v", ic)
+	}
+	if l := g.label(5); l.Left != 122 || l.Top != 256 || l.Right != 218 || l.Bottom != 288 {
+		t.Errorf("label(5) = %+v", l)
+	}
+	if m := newGrid(20).maxScroll(); m != 122 {
+		t.Errorf("maxScroll of 20 = %v, want 122", m)
+	}
+	if m := g.maxScroll(); m != 0 {
+		t.Errorf("maxScroll of 16 = %v, want 0", m)
+	}
+}
+
+func TestAt(t *testing.T) {
+	g := newGrid(20)
+	tests := []struct {
+		name         string
+		x, y, scroll float32
+		want         int
+	}{
+		{"first plate", 60, 70, 0, 0},
+		{"first label", 60, 140, 0, 0},
+		{"gap between plates", 110, 70, 0, -1},
+		{"title zone", 60, 20, 0, -1},
+		{"below the content", 60, 550, 0, -1},
+		{"scrolled one row", 60, 70, 122, 4},
+		{"fifth row after scrolling", 60, 500, 122, 16},
+	}
+	for _, tt := range tests {
+		if got := g.at(tt.x, tt.y, tt.scroll); got != tt.want {
+			t.Errorf("%s: at(%v, %v, %v) = %d, want %d", tt.name, tt.x, tt.y, tt.scroll, got, tt.want)
+		}
+	}
+	if got := newGrid(18).at(380, 500, 122); got != -1 {
+		t.Errorf("empty cell after the last entry = %d, want -1", got)
+	}
+}
+
+func TestPlace(t *testing.T) {
+	wide := win.Rect{Right: 2560, Bottom: 1392}
+	small := win.Rect{Right: 600, Bottom: 800}
+	tests := []struct {
+		name  string
+		tile  win.Rect
+		work  win.Rect
+		w, h  int32
+		x, y  int32
+		right bool
+	}{
+		{"tile at the right edge opens left", win.Rect{Left: 2480, Top: 10, Right: 2540, Bottom: 70}, wide, 550, 703, 1920, 10, false},
+		{"tile at the left edge opens right", win.Rect{Left: 20, Top: 100, Right: 80, Bottom: 160}, wide, 550, 703, 90, 100, true},
+		{"equal room opens right", win.Rect{Left: 1250, Top: 0, Right: 1310, Bottom: 60}, wide, 550, 703, 1320, 0, true},
+		{"tile near the bottom moves up", win.Rect{Left: 2480, Top: 1300, Right: 2540, Bottom: 1360}, wide, 550, 703, 1920, 689, false},
+		{"no room on either side moves over the tile", win.Rect{Left: 270, Top: 10, Right: 330, Bottom: 70}, small, 550, 300, 50, 10, true},
+	}
+	for _, tt := range tests {
+		x, y, right := place(tt.tile, tt.work, tt.w, tt.h, 10)
+		if x != tt.x || y != tt.y || right != tt.right {
+			t.Errorf("%s: place = %d, %d, %v; want %d, %d, %v", tt.name, x, y, right, tt.x, tt.y, tt.right)
+		}
+	}
+}
+
+func TestAnchor(t *testing.T) {
+	tile := win.Rect{Left: 2480, Top: 10, Right: 2540, Bottom: 70}
+	if ax, ay := anchor(tile, 1920, 10, false, 440, 562, 120); ax != 440 || ay != 24 {
+		t.Errorf("left of the tile = %v, %v; want 440, 24", ax, ay)
+	}
+	if ax, ay := anchor(tile, 2550, 10, true, 440, 562, 120); ax != 0 || ay != 24 {
+		t.Errorf("right of the tile = %v, %v; want 0, 24", ax, ay)
+	}
+	low := win.Rect{Left: 2480, Top: 1300, Right: 2540, Bottom: 1360}
+	if _, ay := anchor(low, 1920, 600, false, 440, 562, 120); ay != 562 {
+		t.Errorf("tile below the panel: ay = %v, want 562", ay)
+	}
+}
+
+func TestMove(t *testing.T) {
+	tests := []struct {
+		name               string
+		i, n, cols, dx, dy int
+		want               int
+	}{
+		{"nothing focused starts at the first", -1, 7, 3, 1, 0, 0},
+		{"right", 0, 7, 3, 1, 0, 1},
+		{"right at the row end goes on", 2, 7, 3, 1, 0, 3},
+		{"right at the last stays", 6, 7, 3, 1, 0, 6},
+		{"left at the first stays", 0, 7, 3, -1, 0, 0},
+		{"down", 1, 7, 3, 0, 1, 4},
+		{"down into a short last row", 5, 7, 3, 0, 1, 6},
+		{"down from the last row stays", 6, 7, 3, 0, 1, 6},
+		{"up", 4, 7, 3, 0, -1, 1},
+		{"up from the first row stays", 1, 7, 3, 0, -1, 1},
+	}
+	for _, tt := range tests {
+		if got := move(tt.i, tt.n, tt.cols, tt.dx, tt.dy); got != tt.want {
+			t.Errorf("%s: move = %d, want %d", tt.name, got, tt.want)
+		}
+	}
+}
