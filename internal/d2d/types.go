@@ -49,16 +49,43 @@ type trimming struct {
 	DelimiterCount uint32
 }
 
+// matrix is D2D1_MATRIX_3X2_F.
+type matrix struct{ M11, M12, M21, M22, DX, DY float32 }
+
+// gradientStop is D2D1_GRADIENT_STOP.
+type gradientStop struct {
+	Position float32
+	Color    ColorF
+}
+
+// linearGradientProperties is D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES.
+type linearGradientProperties struct{ StartX, StartY, EndX, EndY float32 }
+
+// textMetrics is DWRITE_TEXT_METRICS.
+type textMetrics struct {
+	Left, Top, Width, WidthTrailing, Height float32
+	LayoutWidth, LayoutHeight               float32
+	MaxBidiDepth, LineCount                 uint32
+}
+
+// hitTestMetrics is DWRITE_HIT_TEST_METRICS.
+type hitTestMetrics struct {
+	Position, Length         uint32
+	Left, Top, Width, Height float32
+	BidiLevel                uint32
+	IsText, IsTrimmed        int32
+}
+
 const (
 	targetSoftware       = 1
 	formatB8G8R8A8       = 87
 	alphaPremultiplied   = 1
 	textAntialiasGray    = 2
-	fontWeightNormal     = 400
+	antialiasAliased     = 1
 	fontStretchNormal    = 5
+	textAlignCenter      = 2
 	paragraphAlignCenter = 2
 	wordWrapNone         = 1
-	textAlignCenter      = 2
 	trimmingCharacter    = 1
 	interpolationLinear  = 1
 	measureGDIClassic    = 1
@@ -69,26 +96,41 @@ const (
 	factoryCreateHwndRenderTarget = 14
 	factoryCreateDCRenderTarget   = 16
 
-	targetCreateBitmap          = 4
-	targetCreateSolidColorBrush = 8
-	targetFillRectangle         = 17
-	targetFillRoundedRectangle  = 19
-	targetDrawBitmap            = 26
-	targetDrawText              = 27
-	targetSetTextAntialiasMode  = 34
-	targetClear                 = 47
-	targetBeginDraw             = 48
-	targetEndDraw               = 49
-	dcTargetBindDC              = 57
-	hwndTargetResize            = 58
+	targetCreateBitmap                 = 4
+	targetCreateSolidColorBrush        = 8
+	targetCreateGradientStopCollection = 9
+	targetCreateLinearGradientBrush    = 10
+	targetFillRectangle                = 17
+	targetDrawRoundedRectangle         = 18
+	targetFillRoundedRectangle         = 19
+	targetDrawBitmap                   = 26
+	targetDrawText                     = 27
+	targetDrawTextLayout               = 28
+	targetSetTransform                 = 30
+	targetSetTextAntialiasMode         = 34
+	targetPushAxisAlignedClip          = 45
+	targetPopAxisAlignedClip           = 46
+	targetClear                        = 47
+	targetBeginDraw                    = 48
+	targetEndDraw                      = 49
+	dcTargetBindDC                     = 57
+	hwndTargetResize                   = 58
 
-	brushSetColor = 8
+	brushSetOpacity     = 4
+	brushSetColor       = 8
+	linearSetStartPoint = 8
+	linearSetEndPoint   = 9
 
 	writeCreateTextFormat           = 15
+	writeCreateTextLayout           = 18
 	writeCreateEllipsisTrimmingSign = 20
 
 	formatSetTextAlignment      = 3
 	formatSetParagraphAlignment = 4
 	formatSetWordWrapping       = 5
 	formatSetTrimming           = 9
+
+	layoutGetMetrics          = 60
+	layoutHitTestPoint        = 64
+	layoutHitTestTextPosition = 65
 )

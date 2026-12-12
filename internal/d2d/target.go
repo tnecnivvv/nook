@@ -1,6 +1,7 @@
 package d2d
 
 import (
+	"math"
 	"syscall"
 	"unsafe"
 
@@ -52,6 +53,30 @@ func (t *Target) FillRoundedRect(r RectF, radius float32, c ColorF) {
 	rr := roundedRect{Rect: r, RadiusX: radius, RadiusY: radius}
 	_, _, _ = syscall.SyscallN(t.o.Vtbl[targetFillRoundedRectangle], uintptr(unsafe.Pointer(t.o)),
 		uintptr(unsafe.Pointer(&rr)), uintptr(unsafe.Pointer(t.brush)))
+}
+
+// DrawRoundedRect draws the outline of a rectangle with round corners, width dip wide.
+func (t *Target) DrawRoundedRect(r RectF, radius, width float32, c ColorF) {
+	t.setColor(c)
+	rr := roundedRect{Rect: r, RadiusX: radius, RadiusY: radius}
+	_, _, _ = syscall.SyscallN(t.o.Vtbl[targetDrawRoundedRectangle], uintptr(unsafe.Pointer(t.o)),
+		uintptr(unsafe.Pointer(&rr)), uintptr(unsafe.Pointer(t.brush)), uintptr(math.Float32bits(width)), 0)
+}
+
+// SetTransform makes everything drawn after it scaled by scale and then moved by dx, dy; scale 1 with no move turns it off.
+func (t *Target) SetTransform(scale, dx, dy float32) {
+	m := matrix{M11: scale, M22: scale, DX: dx, DY: dy}
+	_, _, _ = syscall.SyscallN(t.o.Vtbl[targetSetTransform], uintptr(unsafe.Pointer(t.o)), uintptr(unsafe.Pointer(&m)))
+}
+
+// PushClip limits drawing to a rectangle, moved by the transform, until PopClip.
+func (t *Target) PushClip(r RectF) {
+	_, _, _ = syscall.SyscallN(t.o.Vtbl[targetPushAxisAlignedClip], uintptr(unsafe.Pointer(t.o)), uintptr(unsafe.Pointer(&r)), antialiasAliased)
+}
+
+// PopClip ends the last PushClip.
+func (t *Target) PopClip() {
+	_, _, _ = syscall.SyscallN(t.o.Vtbl[targetPopAxisAlignedClip], uintptr(unsafe.Pointer(t.o)))
 }
 
 // DrawText draws one line of text inside a rectangle.

@@ -39,8 +39,8 @@ func (b *Bitmap) Release() {
 	}
 }
 
-// DrawBitmap draws the whole bitmap into r, scaled if r has another size.
-func (t *Target) DrawBitmap(b *Bitmap, r RectF) {
+// DrawBitmap draws the whole bitmap into r, scaled if r has another size, at an opacity from 0 to 1.
+func (t *Target) DrawBitmap(b *Bitmap, r RectF, opacity float32) {
 	_, _, _ = syscall.SyscallN(t.o.Vtbl[targetDrawBitmap], uintptr(unsafe.Pointer(t.o)), uintptr(unsafe.Pointer(b.o)),
-		uintptr(unsafe.Pointer(&r)), uintptr(math.Float32bits(1)), interpolationLinear, 0)
+		uintptr(unsafe.Pointer(&r)), uintptr(math.Float32bits(opacity)), interpolationLinear, 0)
 }

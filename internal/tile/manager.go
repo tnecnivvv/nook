@@ -269,6 +269,6 @@ func (m *Manager) newGraphics(dpi uint32) error {
 		family, size = fallbackFont, fallbackFontSize
 	}
 	m.labelH = float64(size) * labelEm
-	m.labelFormat, err = m.write.NewLabelFormat(family, size)
+	m.labelFormat, err = m.write.NewFormat(d2d.Format{Family: family, Size: size, Weight: d2d.Regular, Center: true, Wrap: true, Ellipsis: true, GDI: true})
 	return err
 }
