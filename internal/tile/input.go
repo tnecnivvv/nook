@@ -19,6 +19,9 @@ func (t *Tile) mouseMove() {
 	if !t.hover {
 		t.hover = true
 		win.InvalidateRect(t.hwnd)
+		if t.m.hovered != nil {
+			t.m.hovered(t)
+		}
 	}
 	// the tile of an open popup stays where the popup expects it.
 	if !t.pressed || t == t.m.lifted {

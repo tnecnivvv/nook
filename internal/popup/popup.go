@@ -91,15 +91,7 @@ type graphics struct {
 	panel *d2d.Target
 	plate *d2d.Gradient
 	icons []*d2d.Bitmap
-
-	picture   *d2d.Bitmap // the whole content at full size while the popup zooms, or nil until the next frame draws it
-	noPicture bool        // making the picture failed, so every frame draws the content itself
-}
-
-// dropPicture frees the picture of the content.
-func (g *graphics) dropPicture() {
-	g.picture.Release()
-	g.picture = nil
+	sheet *sheet // nil when it could not be made, then every frame draws the entries themselves
 }
 
 // fonts of the panel and the tooltip.
@@ -328,6 +320,9 @@ func (p *Popup) newGraphics(pw, ph int32) error {
 	for i := range p.names {
 		p.makeBitmap(i)
 	}
+	if g.sheet, err = newSheet(g.panel, p.g, p.dpi); err != nil {
+		log.Printf("popup picture: %v", err)
+	}
 	return nil
 }
 
@@ -338,7 +333,7 @@ func (p *Popup) destroy() {
 		for _, b := range p.gfx.icons {
 			b.Release()
 		}
-		p.gfx.dropPicture()
+		p.gfx.sheet.release()
 		p.gfx.plate.Release()
 		p.gfx.panel.Release()
 		p.gfx = nil

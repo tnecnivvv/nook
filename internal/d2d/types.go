@@ -118,8 +118,6 @@ const (
 	dcTargetBindDC                     = 57
 	hwndTargetResize                   = 58
 
-	bitmapGetPixelSize = 5
-
 	brushSetOpacity     = 4
 	brushSetColor       = 8
 	linearSetStartPoint = 8

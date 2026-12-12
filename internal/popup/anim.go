@@ -27,7 +27,6 @@ func (p *Popup) step() bool {
 		p.e = openLevel(progress(p.at, now, openTime))
 		if p.e >= 1 {
 			p.st = open
-			p.gfx.dropPicture()
 		}
 	case closing:
 		p.e = closeLevel(progress(p.at, now, closeTime), p.from)

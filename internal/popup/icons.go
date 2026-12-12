@@ -85,7 +85,7 @@ func (p *Popup) iconsLoaded() {
 				p.makeBitmap(i)
 			}
 		}
-		p.changed()
+		win.InvalidateRect(p.panel)
 	}
 }
 
@@ -102,4 +102,7 @@ func (p *Popup) makeBitmap(i int) {
 		return
 	}
 	p.gfx.icons[i] = b
+	if p.gfx.sheet != nil {
+		p.gfx.sheet.drawn[i] = false
+	}
 }

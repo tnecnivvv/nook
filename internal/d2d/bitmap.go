@@ -32,36 +32,46 @@ func (t *Target) NewBitmap(w, h int, pix []byte) (*Bitmap, error) {
 	return &Bitmap{o: o, W: w, H: h}, nil
 }
 
-// Picture runs draw on an empty target of the same size as t and returns the result as a bitmap for t.
-func (t *Target) Picture(draw func(t *Target) error) (*Bitmap, error) {
+// Canvas is a target that draws into a bitmap for the target it was made from, which can draw that bitmap again and again.
+type Canvas struct {
+	*Target
+	Bitmap *Bitmap
+}
+
+// NewCanvas creates an empty canvas of w x h pixels with the dpi of t; the brushes and bitmaps of t work on it too.
+func (t *Target) NewCanvas(w, h uint32) (*Canvas, error) {
+	s := sizeU{Width: w, Height: h}
 	var o *com.Object
-	// without a size and a format it takes those of t, and the brushes and bitmaps of t work on it too.
-	hr, _, _ := syscall.SyscallN(t.o.Vtbl[targetCreateCompatibleTarget], uintptr(unsafe.Pointer(t.o)), 0, 0, 0, 0, uintptr(unsafe.Pointer(&o)))
+	hr, _, _ := syscall.SyscallN(t.o.Vtbl[targetCreateCompatibleTarget], uintptr(unsafe.Pointer(t.o)), 0, uintptr(unsafe.Pointer(&s)), 0, 0, uintptr(unsafe.Pointer(&o)))
 	if err := com.Check("CreateCompatibleRenderTarget", hr); err != nil {
 		return nil, err
 	}
-	pt, err := newTarget(o)
-	if err != nil {
-		return nil, err
-	}
-	defer pt.Release()
-	pt.BeginDraw()
-	pt.Clear(ColorF{})
-	err = draw(pt)
-	if e := pt.EndDraw(); err == nil {
-		err = e
-	}
+	ct, err := newTarget(o)
 	if err != nil {
 		return nil, err
 	}
 	var b *com.Object
 	hr, _, _ = syscall.SyscallN(o.Vtbl[bitmapTargetGetBitmap], uintptr(unsafe.Pointer(o)), uintptr(unsafe.Pointer(&b)))
 	if err := com.Check("GetBitmap", hr); err != nil {
+		ct.Release()
 		return nil, err
 	}
-	var s sizeU
-	_, _, _ = syscall.SyscallN(b.Vtbl[bitmapGetPixelSize], uintptr(unsafe.Pointer(b)), uintptr(unsafe.Pointer(&s)))
-	return &Bitmap{o: b, W: int(s.Width), H: int(s.Height)}, nil
+	c := &Canvas{Target: ct, Bitmap: &Bitmap{o: b, W: int(w), H: int(h)}}
+	c.BeginDraw()
+	c.Clear(ColorF{})
+	if err := c.EndDraw(); err != nil {
+		c.Release()
+		return nil, err
+	}
+	return c, nil
+}
+
+// Release frees the canvas and its bitmap.
+func (c *Canvas) Release() {
+	if c != nil {
+		c.Bitmap.Release()
+		c.Target.Release()
+	}
 }
 
 // Release frees the bitmap.

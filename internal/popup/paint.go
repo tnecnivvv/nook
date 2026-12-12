@@ -72,15 +72,7 @@ func (p *Popup) dim() {
 	}
 }
 
-// changed draws the panel again after its content changed, with a new picture when it zooms.
-func (p *Popup) changed() {
-	if p.gfx != nil {
-		p.gfx.dropPicture()
-	}
-	win.InvalidateRect(p.panel)
-}
-
-// paintPanel draws the tint and the content, zoomed and faded by how far the popup is open.
+// paintPanel draws the tint, the title, the entries and the scroll bar, zoomed and faded by how far the popup is open.
 func (p *Popup) paintPanel() {
 	var ps win.PaintStruct
 	win.BeginPaint(p.panel, &ps)
@@ -89,20 +81,36 @@ func (p *Popup) paintPanel() {
 		return
 	}
 	pal := p.palette()
+	// scrolled by whole pixels, so icons and names look the same at every offset.
+	scroll := whole(p.scroll, p.dpi)
+	from, to := p.g.inView(scroll)
+	p.fillSheet(from, to, pal)
 	t := p.gfx.panel
 	alpha := float32(p.e)
 	v := zoomView(p.e, p.ax, p.ay)
-	pic := p.zoomPicture(pal)
 	t.BeginDraw()
 	t.Clear(pal.tint)
-	var err error
-	if pic != nil {
-		s := float32(p.dpi) / 96
-		t.SetTransform(v.s, v.x, v.y)
-		t.DrawBitmap(pic, d2d.RectF{Right: float32(pic.W) / s, Bottom: float32(pic.H) / s}, alpha)
-	} else {
-		err = p.drawContent(t, v, pal, alpha)
+	t.SetTransform(v.s, v.x, v.y)
+	err := p.drawTitle(pal, alpha)
+	t.PushClip(p.g.clip())
+	if s := p.gfx.sheet; s != nil {
+		sv := v.shift(0, -scroll)
+		t.SetTransform(sv.s, sv.x, sv.y)
+		for _, r := range p.g.rest(from, to, p.live) {
+			s.draw(t, r, alpha)
+		}
 	}
+	for i := from; i < to; i++ {
+		if p.gfx.sheet != nil && !p.live(i) {
+			continue
+		}
+		if e := p.drawEntry(t, i, v, scroll, pal, alpha, true); err == nil {
+			err = e
+		}
+	}
+	t.PopClip()
+	t.SetTransform(v.s, v.x, v.y)
+	p.drawBar(pal, alpha)
 	t.SetTransform(1, 0, 0)
 	if e := t.EndDraw(); err == nil {
 		err = e
@@ -112,52 +120,22 @@ func (p *Popup) paintPanel() {
 	}
 }
 
-// zoomPicture returns the picture of the content while the popup zooms and draws it first if there is none; nil means the content has to be drawn itself.
-func (p *Popup) zoomPicture(pal palette) *d2d.Bitmap {
-	g := p.gfx
-	if p.st != opening && p.st != closing || g.noPicture {
-		return nil
-	}
-	if g.picture == nil {
-		var err error
-		g.picture, err = g.panel.Picture(func(t *d2d.Target) error {
-			return p.drawContent(t, view{s: 1}, pal, 1)
-		})
-		if err != nil {
-			log.Printf("popup picture: %v", err)
-			g.noPicture = true
-		}
-	}
-	return g.picture
-}
-
-// drawContent draws the title, the entries and the scroll bar into t.
-func (p *Popup) drawContent(t *d2d.Target, v view, pal palette, alpha float32) error {
-	t.SetTransform(v.s, v.x, v.y)
-	err := p.drawTitle(t, pal, alpha)
-	t.PushClip(p.g.clip())
-	for i := range p.names {
-		if e := p.drawEntry(t, i, v, pal, alpha); err == nil {
-			err = e
-		}
-	}
-	t.PopClip()
-	t.SetTransform(v.s, v.x, v.y)
-	p.drawBar(t, pal, alpha)
-	return err
+// live reports whether entry i looks different from its picture: hovered, pressed, focused or with the hint.
+func (p *Popup) live(i int) bool {
+	return p.hover == i && (p.pressed < 0 || p.pressed == i) || p.keys && p.focus == i || p.hint == i
 }
 
 // drawTitle draws the stack's name, or a dimmed placeholder for a stack without one.
-func (p *Popup) drawTitle(t *d2d.Target, pal palette, alpha float32) error {
+func (p *Popup) drawTitle(pal palette, alpha float32) error {
 	name, c := p.a.Stack().Name, pal.text
 	if name == "" {
 		name, c = "Untitled", fade(c, 0.5)
 	}
-	return t.DrawText(name, p.titleFormat, p.g.title(), fade(c, alpha))
+	return p.gfx.panel.DrawText(name, p.titleFormat, p.g.title(), fade(c, alpha))
 }
 
 // drawBar draws the thumb of the scroll bar while it shows, wide while the mouse is over the bar or holds the thumb.
-func (p *Popup) drawBar(t *d2d.Target, pal palette, alpha float32) {
+func (p *Popup) drawBar(pal palette, alpha float32) {
 	if !p.barOn {
 		return
 	}
@@ -166,24 +144,18 @@ func (p *Popup) drawBar(t *d2d.Target, pal palette, alpha float32) {
 		return
 	}
 	r := snap(thumb, 0, p.dpi)
-	t.FillRoundedRect(r, (r.Right-r.Left)/2, fade(pal.bar, alpha))
+	p.gfx.panel.FillRoundedRect(r, (r.Right-r.Left)/2, fade(pal.bar, alpha))
 }
 
-// drawEntry draws the plate, the icon, the name and the focus ring of entry i, skipping entries scrolled out of sight; a hovered plate grows and a pressed one shrinks and darkens, and the hint takes the place of the name after a failed start.
-func (p *Popup) drawEntry(t *d2d.Target, i int, v view, pal palette, alpha float32) error {
+// drawEntry draws the plate, the icon and the name of entry i into t; a live one also shows its state: a hovered plate grows, a pressed one shrinks and darkens, the focus has a ring, and the hint takes the place of the name after a failed start.
+func (p *Popup) drawEntry(t *d2d.Target, i int, v view, scroll float32, pal palette, alpha float32, live bool) error {
 	pl, lb := p.g.plate(i), p.g.label(i)
-	c := p.g.clip()
-	// scrolled by whole pixels, so icons and names look the same at every offset.
-	scroll := whole(p.scroll, p.dpi)
-	if lb.Bottom-scroll < c.Top || pl.Top-scroll > c.Bottom {
-		return nil
-	}
 	sv := v.shift(0, -scroll)
-	scale, pressed := float32(1), p.pressed == i && p.hover == i
+	scale, pressed := float32(1), live && p.pressed == i && p.hover == i
 	switch {
 	case pressed:
 		scale = pressScale
-	case p.hover == i && p.pressed < 0:
+	case live && p.hover == i && p.pressed < 0:
 		scale = hoverScale
 	}
 	pv := sv.around((pl.Left+pl.Right)/2, (pl.Top+pl.Bottom)/2, scale)
@@ -198,15 +170,20 @@ func (p *Popup) drawEntry(t *d2d.Target, i int, v view, pal palette, alpha float
 		t.DrawBitmap(b, p.g.icon(i), alpha)
 	}
 	t.SetTransform(sv.s, sv.x, sv.y)
-	if p.keys && p.focus == i {
+	if live && p.keys && p.focus == i {
 		t.DrawRoundedRect(p.g.ring(i), ringRadius, ringWidth, fade(pal.ring, alpha))
 	}
-	if p.hint == i {
+	if live && p.hint == i {
 		r := snap(p.g.hint(i), scroll, p.dpi)
 		t.FillRoundedRect(r, hintH/2, fade(pal.hint, alpha))
 		// directwrite centers the whole line, which puts the letters below the middle.
 		r.Top, r.Bottom = r.Top-hintLift, r.Bottom-hintLift
 		return t.DrawText(hintText, p.hintFormat, r, fade(pal.hintText, alpha))
+	}
+	if s := p.gfx.sheet; live && s != nil {
+		// drawn again the name could land a pixel higher or lower than in the picture.
+		s.draw(t, p.g.nameSlot(i), alpha)
+		return nil
 	}
 	return t.DrawText(p.names[i], p.labelFormat, lb, fade(pal.text, alpha))
 }

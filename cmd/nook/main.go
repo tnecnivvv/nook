@@ -112,14 +112,14 @@ func run() int {
 		return 1
 	}
 	// without tiles nook keeps running, so it can still be quit from the tray.
-	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify, func(a *tile.Tile) { pop.Open(a) }); err != nil {
+	// popup icons load when the mouse comes onto a tile, so stacks that are never opened cost no memory.
+	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify, func(a *tile.Tile) { pop.Open(a) }, func(a *tile.Tile) { pop.Preload(a) }); err != nil {
 		log.Printf("tiles: %v", err)
 	} else {
 		factory, write := tiles.Graphics()
 		if pop, err = popup.New(w.HWnd, w.Instance, factory, write); err != nil {
 			log.Printf("popup: %v", err)
 		}
-		tiles.Each(func(a *tile.Tile) { pop.Preload(a) })
 	}
 
 	code, err := msgwin.Run()

@@ -89,6 +89,55 @@ func (g grid) label(i int) d2d.RectF {
 	return d2d.RectF{Left: x, Top: y, Right: x + labelW, Bottom: y + labelH}
 }
 
+// slot is the area entry i has for itself in dip, without scrolling: its column and its row, cut in the middle of the space between the rows.
+func (g grid) slot(i int) d2d.RectF {
+	const above = (rowH - plateSize - labelGap - labelH) / 2
+	x, y := g.cell(i)
+	return d2d.RectF{Left: x, Top: y - above, Right: x + colW, Bottom: y - above + rowH}
+}
+
+// nameSlot is the part of the slot of entry i below the middle of the gap between plate and name.
+func (g grid) nameSlot(i int) d2d.RectF {
+	s := g.slot(i)
+	s.Top = g.plate(i).Bottom + labelGap/2
+	return s
+}
+
+// inView returns the entries from to to-1 whose rows can be seen at a scroll offset.
+func (g grid) inView(scroll float32) (from, to int) {
+	c, top := g.clip(), g.slot(0).Top
+	first := max(int((c.Top+scroll-top)/rowH), 0)
+	last := int((c.Bottom + scroll - top) / rowH)
+	return min(first*g.cols, g.n), min((last+1)*g.cols, g.n)
+}
+
+// rest returns the areas of the entries from to to-1 without the ones that skip names, in as few pieces as rows allow; from is the first entry of a row.
+func (g grid) rest(from, to int, skip func(i int) bool) []d2d.RectF {
+	w, _ := g.size()
+	var out []d2d.RectF
+	for i := from; i < to; i += g.cols {
+		r := g.slot(i)
+		r.Right = w - padX
+		whole := r
+		for j := i; j < min(i+g.cols, to); j++ {
+			if !skip(j) {
+				continue
+			}
+			s := g.slot(j)
+			if s.Left > r.Left {
+				out = append(out, d2d.RectF{Left: r.Left, Top: r.Top, Right: s.Left, Bottom: r.Bottom})
+			}
+			r.Left = s.Right
+		}
+		if n := len(out); r == whole && n > 0 && out[n-1].Left == r.Left && out[n-1].Right == r.Right && out[n-1].Bottom == r.Top {
+			out[n-1].Bottom = r.Bottom
+		} else if r.Left < r.Right {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // content is the area the entries scroll in, in dip.
 func (g grid) content() d2d.RectF {
 	w, h := g.size()

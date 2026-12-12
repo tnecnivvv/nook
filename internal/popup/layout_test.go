@@ -2,8 +2,10 @@ package popup
 
 import (
 	"math"
+	"slices"
 	"testing"
 
+	"nook/internal/d2d"
 	"nook/internal/win"
 )
 
@@ -236,6 +238,53 @@ func TestPx(t *testing.T) {
 	for _, tt := range tests {
 		if got := px(tt.dip, tt.dpi); got != tt.want {
 			t.Errorf("px(%v, %d) = %d, want %d", tt.dip, tt.dpi, got, tt.want)
+		}
+	}
+}
+
+func TestInView(t *testing.T) {
+	tests := []struct {
+		name     string
+		n        int
+		scroll   float32
+		from, to int
+	}{
+		{"all rows fit", 11, 0, 0, 11},
+		{"top", 22, 0, 0, 16},
+		{"a little down", 22, 4, 0, 20},
+		{"first row gone", 22, 122, 4, 20},
+		{"half a row", 22, 183, 4, 22},
+		{"end", 22, 244, 8, 22},
+	}
+	for _, tt := range tests {
+		if from, to := newGrid(tt.n).inView(tt.scroll); from != tt.from || to != tt.to {
+			t.Errorf("%s: %d to %d, want %d to %d", tt.name, from, to, tt.from, tt.to)
+		}
+	}
+}
+
+func TestRest(t *testing.T) {
+	tests := []struct {
+		name     string
+		from, to int
+		skip     []int
+		want     []d2d.RectF
+	}{
+		{"nothing skipped", 0, 16, nil, []d2d.RectF{{Left: 20, Top: 50, Right: 420, Bottom: 538}}},
+		{"scrolled", 4, 12, nil, []d2d.RectF{{Left: 20, Top: 172, Right: 420, Bottom: 416}}},
+		{"middle", 0, 12, []int{5}, []d2d.RectF{
+			{Left: 20, Top: 50, Right: 420, Bottom: 172},
+			{Left: 20, Top: 172, Right: 120, Bottom: 294}, {Left: 220, Top: 172, Right: 420, Bottom: 294},
+			{Left: 20, Top: 294, Right: 420, Bottom: 416},
+		}},
+		{"first and last of a row", 0, 4, []int{0, 3}, []d2d.RectF{{Left: 120, Top: 50, Right: 320, Bottom: 172}}},
+		{"same column in two rows", 0, 8, []int{0, 4}, []d2d.RectF{{Left: 120, Top: 50, Right: 420, Bottom: 172}, {Left: 120, Top: 172, Right: 420, Bottom: 294}}},
+		{"whole row", 0, 4, []int{0, 1, 2, 3}, nil},
+	}
+	for _, tt := range tests {
+		got := newGrid(22).rest(tt.from, tt.to, func(i int) bool { return slices.Contains(tt.skip, i) })
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: %+v, want %+v", tt.name, got, tt.want)
 		}
 	}
 }
