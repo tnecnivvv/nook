@@ -8,25 +8,32 @@ import (
 
 func TestNewGrid(t *testing.T) {
 	tests := []struct {
-		n                 int
+		n, lines          int
 		cols, rows, shown int
+		bottom            int
 		w, h              float32
 	}{
-		{n: 1, cols: 2, rows: 1, shown: 1, w: 240, h: 196},
-		{n: 4, cols: 2, rows: 2, shown: 2, w: 240, h: 318},
-		{n: 5, cols: 3, rows: 2, shown: 2, w: 340, h: 318},
-		{n: 9, cols: 3, rows: 3, shown: 3, w: 340, h: 440},
-		{n: 10, cols: 4, rows: 3, shown: 3, w: 440, h: 440},
-		{n: 16, cols: 4, rows: 4, shown: 4, w: 440, h: 562},
-		{n: 20, cols: 4, rows: 5, shown: 4, w: 440, h: 562},
+		{n: 1, lines: 1, cols: 2, rows: 1, shown: 1, bottom: 0, w: 240, h: 168},
+		{n: 1, lines: 2, cols: 2, rows: 1, shown: 1, bottom: 0, w: 240, h: 184},
+		{n: 4, lines: 2, cols: 2, rows: 2, shown: 2, bottom: 2, w: 240, h: 306},
+		{n: 5, lines: 2, cols: 3, rows: 2, shown: 2, bottom: 3, w: 340, h: 306},
+		{n: 9, lines: 2, cols: 3, rows: 3, shown: 3, bottom: 6, w: 340, h: 428},
+		{n: 11, lines: 1, cols: 4, rows: 3, shown: 3, bottom: 8, w: 440, h: 412},
+		{n: 11, lines: 2, cols: 4, rows: 3, shown: 3, bottom: 8, w: 440, h: 428},
+		{n: 16, lines: 2, cols: 4, rows: 4, shown: 4, bottom: 12, w: 440, h: 550},
+		{n: 20, lines: 2, cols: 4, rows: 5, shown: 4, bottom: 12, w: 440, h: 550},
 	}
 	for _, tt := range tests {
 		g := newGrid(tt.n)
+		g.lines = tt.lines
 		w, h := g.size()
-		if g.cols != tt.cols || g.rows != tt.rows || g.shown != tt.shown || w != tt.w || h != tt.h {
-			t.Errorf("newGrid(%d) = %d cols, %d rows, %d shown, %vx%v; want %d, %d, %d, %vx%v",
-				tt.n, g.cols, g.rows, g.shown, w, h, tt.cols, tt.rows, tt.shown, tt.w, tt.h)
+		if g.cols != tt.cols || g.rows != tt.rows || g.shown != tt.shown || g.bottom() != tt.bottom || w != tt.w || h != tt.h {
+			t.Errorf("newGrid(%d) with %d lines = %d cols, %d rows, %d shown, bottom %d, %vx%v; want %d, %d, %d, %d, %vx%v",
+				tt.n, tt.lines, g.cols, g.rows, g.shown, g.bottom(), w, h, tt.cols, tt.rows, tt.shown, tt.bottom, tt.w, tt.h)
 		}
+	}
+	if g := newGrid(3); g.lines != 2 {
+		t.Errorf("lines without measuring = %d, want 2", g.lines)
 	}
 }
 

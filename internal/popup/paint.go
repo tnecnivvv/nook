@@ -7,8 +7,8 @@ import (
 	"nook/internal/win"
 )
 
-// scrimDim is the black laid over the veil's acrylic when the popup is fully open.
-const scrimDim = 0.22
+// scrimDim is the black laid over the desktop when the popup is fully open.
+const scrimDim = 0.30
 
 // palette holds the colors of one theme.
 type palette struct {
@@ -25,7 +25,7 @@ var (
 		edge:        d2d.ColorF{R: 1, G: 1, B: 1, A: 0.35},
 	}
 	darkPalette = palette{
-		tint:        d2d.ColorF{A: 0.20},
+		tint:        d2d.ColorF{},
 		text:        d2d.ColorF{R: 1, G: 1, B: 1, A: 1},
 		plateTop:    d2d.ColorF{R: 1, G: 1, B: 1, A: 0.14},
 		plateBottom: d2d.ColorF{R: 1, G: 1, B: 1, A: 0.06},
@@ -46,7 +46,7 @@ func fade(c d2d.ColorF, a float32) d2d.ColorF {
 	return c
 }
 
-// paintScrim lays the black over the veil's acrylic, as dark as the popup is open.
+// paintScrim lays the black over the desktop, as dark as the popup is open.
 func (p *Popup) paintScrim() {
 	var ps win.PaintStruct
 	win.BeginPaint(p.scrim, &ps)

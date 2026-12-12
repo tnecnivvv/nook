@@ -40,17 +40,15 @@ func registerClasses(instance uintptr) error {
 func (p *Popup) createWindows(pw, ph int32) error {
 	w := p.work
 	var err error
-	if p.scrim, err = p.newWindow(scrimClass, win.WsExToolWindow|win.WsExTopmost|win.WsExNoActivate, w.Left, w.Top, w.Right-w.Left, w.Bottom-w.Top, win.DwmwcpDoNotRound); err != nil {
+	if p.scrim, err = p.newWindow(scrimClass, win.WsExToolWindow|win.WsExTopmost|win.WsExNoActivate, w.Left, w.Top, w.Right-w.Left, w.Bottom-w.Top, win.DwmwcpDoNotRound, win.DwmsbtNone); err != nil {
 		return err
 	}
-	// dwm shows acrylic only on active windows, and the veil is never activated.
-	win.SendMessage(p.scrim, win.WmNcActivate, 1, 0)
-	p.panel, err = p.newWindow(panelClass, win.WsExToolWindow|win.WsExTopmost, p.x, p.y, pw, ph, win.DwmwcpRound)
+	p.panel, err = p.newWindow(panelClass, win.WsExToolWindow|win.WsExTopmost, p.x, p.y, pw, ph, win.DwmwcpRound, win.DwmsbtTransientWindow)
 	return err
 }
 
-// newWindow creates a hidden acrylic window with the dark or light frame.
-func (p *Popup) newWindow(class string, ex uint32, x, y, w, h int32, corners uint32) (uintptr, error) {
+// newWindow creates a hidden window with the dark or light frame; without a backdrop it is clear where nothing is drawn.
+func (p *Popup) newWindow(class string, ex uint32, x, y, w, h int32, corners, backdrop uint32) (uintptr, error) {
 	hwnd, err := win.CreateWindowEx(ex, class, "", win.WsPopup, x, y, w, h, 0, p.instance)
 	if err != nil {
 		return 0, err
@@ -63,7 +61,7 @@ func (p *Popup) newWindow(class string, ex uint32, x, y, w, h int32, corners uin
 		{win.DwmwaTransitionsForceDisabled, 1},
 		{win.DwmwaUseImmersiveDarkMode, dark},
 		{win.DwmwaWindowCornerPreference, corners},
-		{win.DwmwaSystemBackdropType, win.DwmsbtTransientWindow},
+		{win.DwmwaSystemBackdropType, backdrop},
 	}
 	for _, a := range attrs {
 		if err := win.DwmSetWindowAttribute(hwnd, a[0], a[1]); err != nil {
@@ -75,6 +73,8 @@ func (p *Popup) newWindow(class string, ex uint32, x, y, w, h int32, corners uin
 		_ = win.DestroyWindow(hwnd)
 		return 0, err
 	}
+	// dwm shows one flat color instead of acrylic unless the window is drawn as active once before it is shown.
+	win.SendMessage(hwnd, win.WmNcActivate, 1, 0)
 	return hwnd, nil
 }
 

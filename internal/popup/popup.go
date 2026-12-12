@@ -187,17 +187,18 @@ func (p *Popup) open(a Anchor) error {
 		return err
 	}
 	p.a, p.dpi, p.work, p.dark = a, dpi, mi.Work, theme.IsDark()
+	p.names = make([]string, len(s.Items))
+	for i, it := range s.Items {
+		p.names[i] = strings.TrimSuffix(it.File, filepath.Ext(it.File))
+	}
 	p.g = newGrid(len(s.Items))
+	p.g.lines = p.lastLines()
 	p.w, p.h = p.g.size()
 	pw, ph := px(p.w, dpi), px(p.h, dpi)
 	var right bool
 	p.x, p.y, right = place(tile, p.work, pw, ph, px(tileGap, dpi))
 	p.ax, p.ay = anchor(tile, p.x, p.y, right, p.w, p.h, dpi)
 	p.scroll = 0
-	p.names = make([]string, len(s.Items))
-	for i, it := range s.Items {
-		p.names[i] = strings.TrimSuffix(it.File, filepath.Ext(it.File))
-	}
 	p.iconSize = int(px(iconSize, dpi))
 	p.icons.prune(s, p.iconSize)
 	p.icons.want(s, p.iconSize)
@@ -213,6 +214,27 @@ func (p *Popup) open(a Anchor) error {
 	win.SetForegroundWindow(p.panel)
 	p.st, p.e = open, 1
 	return nil
+}
+
+// lastLines returns how many lines the longest name takes that can be in the last shown row, 1 or 2, so the panel ends right below it.
+func (p *Popup) lastLines() int {
+	for _, name := range p.names[p.g.bottom():] {
+		l, err := p.write.NewTextLayout(name, p.labelFormat, labelW, labelH)
+		if err != nil {
+			log.Printf("popup name %s: %v", name, err)
+			return 2
+		}
+		m, err := l.Metrics()
+		l.Release()
+		if err != nil {
+			log.Printf("popup name %s: %v", name, err)
+			return 2
+		}
+		if m.Lines > 1 {
+			return 2
+		}
+	}
+	return 1
 }
 
 func (p *Popup) newGraphics(pw, ph int32) error {

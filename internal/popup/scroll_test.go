@@ -50,19 +50,19 @@ func TestBar(t *testing.T) {
 	if _, _, ok := bar(newGrid(16), 0, false); ok {
 		t.Error("bar of 16 entries: want none")
 	}
-	g := newGrid(20) // content 56..544, 122 to scroll
+	g := newGrid(20) // content 56..532, 122 to scroll
 	track, thumb, ok := bar(g, 0, false)
-	if !ok || track.Left != 434 || track.Right != 436 || track.Top != 56 || track.Bottom != 544 {
+	if !ok || track.Left != 434 || track.Right != 436 || track.Top != 56 || track.Bottom != 532 {
 		t.Fatalf("track = %+v, %v", track, ok)
 	}
-	// 488 of 610 is shown, so the thumb is 390.4 long and starts at the top.
-	if math.Abs(float64(thumb.Bottom-thumb.Top)-390.4) > 1e-3 || thumb.Top != 56 {
+	// 476 of 598 is shown, so the thumb is 378.89 long and starts at the top.
+	if math.Abs(float64(thumb.Bottom-thumb.Top)-378.8896) > 1e-3 || thumb.Top != 56 {
 		t.Errorf("thumb at 0 = %+v", thumb)
 	}
-	if _, thumb, _ = bar(g, 122, true); math.Abs(float64(thumb.Bottom)-544) > 1e-3 || thumb.Left != 430 {
+	if _, thumb, _ = bar(g, 122, true); math.Abs(float64(thumb.Bottom)-532) > 1e-3 || thumb.Left != 430 {
 		t.Errorf("wide thumb at the end = %+v", thumb)
 	}
-	if got := drag(g, 0, 97.6/2); math.Abs(float64(got)-61) > 1e-3 {
+	if got := drag(g, 0, 97.1104/2); math.Abs(float64(got)-61) > 1e-3 {
 		t.Errorf("drag half the room = %v, want 61", got)
 	}
 	if got := drag(g, 0, 1000); got != 122 {

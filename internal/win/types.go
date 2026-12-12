@@ -129,6 +129,7 @@ const (
 	DwmwaSystemBackdropType       = 38
 	DwmwcpDoNotRound              = 1
 	DwmwcpRound                   = 2
+	DwmsbtNone                    = 1
 	DwmsbtTransientWindow         = 3
 )
 

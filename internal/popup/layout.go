@@ -1,4 +1,4 @@
-// Package popup opens a stack as a glass panel with large icons next to its tile, over a dimmed and blurred desktop.
+// Package popup opens a stack as a glass panel with large icons next to its tile, over a dimmed desktop.
 package popup
 
 import (
@@ -12,7 +12,7 @@ import (
 const (
 	padX        = 20  // left and right of the columns
 	titleH      = 56  // the title zone above the first row
-	padBottom   = 18  // below the last shown row
+	padBottom   = 18  // below the last line of the last shown row, which looks as high as the space above the title
 	colW        = 100 // one column
 	rowH        = 122 // one row: plate, gap, two label lines and the space to the next row
 	plateSize   = 72
@@ -20,15 +20,17 @@ const (
 	iconSize    = 54
 	labelGap    = 6 // between plate and label
 	labelW      = 96
-	labelH      = 32 // two lines of the label font
-	maxRows     = 4  // rows shown before the content scrolls
-	tileGap     = 8  // between tile and panel
+	lineH       = 16 // one line of the label font
+	labelH      = 2 * lineH
+	maxRows     = 4 // rows shown before the content scrolls
+	tileGap     = 8 // between tile and panel
 )
 
 // grid is the arrangement of n entries in a panel.
 type grid struct {
 	n, cols, rows int
 	shown         int // rows that fit without scrolling
+	lines         int // label lines, 1 or 2, the panel leaves room for in its last row
 }
 
 // newGrid arranges n entries: up to 4 in 2 columns, up to 9 in 3 and more in 4, with at most 4 rows shown.
@@ -41,12 +43,18 @@ func newGrid(n int) grid {
 		cols = 3
 	}
 	rows := (n + cols - 1) / cols
-	return grid{n: n, cols: cols, rows: rows, shown: min(max(rows, 1), maxRows)}
+	return grid{n: n, cols: cols, rows: rows, shown: min(max(rows, 1), maxRows), lines: 2}
 }
 
 // size is the panel size in dip.
 func (g grid) size() (w, h float32) {
-	return 2*padX + float32(g.cols)*colW, titleH + float32(g.shown)*rowH + padBottom
+	last := plateSize + labelGap + float32(g.lines)*lineH
+	return 2*padX + float32(g.cols)*colW, titleH + float32(g.shown-1)*rowH + last + padBottom
+}
+
+// bottom is the first entry that can be in the last shown row; with more rows than shown, scrolling brings all later ones there too.
+func (g grid) bottom() int {
+	return (g.shown - 1) * g.cols
 }
 
 // cell is the top left of entry i in dip, without scrolling.
