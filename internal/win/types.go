@@ -119,8 +119,9 @@ const (
 	SwpNoZOrder   = 0x0004
 	SwpNoActivate = 0x0010
 
-	LwaAlpha = 0x2
-	TmeLeave = 0x2
+	LwaAlpha   = 0x2
+	TmeLeave   = 0x2
+	BlackBrush = 4
 
 	SpiGetClientAreaAnimation = 0x1042
 	MonitorDefaultToNearest   = 2
@@ -133,7 +134,6 @@ const (
 	DwmwaSystemBackdropType       = 38
 	DwmwcpDoNotRound              = 1
 	DwmwcpRound                   = 2
-	DwmsbtNone                    = 1
 	DwmsbtTransientWindow         = 3
 )
 

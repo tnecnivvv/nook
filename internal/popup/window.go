@@ -23,14 +23,15 @@ var (
 
 func registerClasses(instance uintptr) error {
 	for _, c := range []struct {
-		name string
-		proc uintptr
-	}{{panelClass, panelProc}, {scrimClass, scrimProc}, {tipClass, tipProc}} {
+		name       string
+		proc       uintptr
+		background uintptr
+	}{{panelClass, panelProc, 0}, {scrimClass, scrimProc, win.GetStockObject(win.BlackBrush)}, {tipClass, tipProc, 0}} {
 		n, err := windows.UTF16PtrFromString(c.name)
 		if err != nil {
 			return err
 		}
-		wc := win.WndClassEx{WndProc: c.proc, Instance: instance, Cursor: win.LoadCursor(win.IdcArrow), ClassName: n}
+		wc := win.WndClassEx{WndProc: c.proc, Instance: instance, Cursor: win.LoadCursor(win.IdcArrow), Background: c.background, ClassName: n}
 		if _, err := win.RegisterClassEx(&wc); err != nil {
 			return err
 		}
@@ -38,19 +39,35 @@ func registerClasses(instance uintptr) error {
 	return nil
 }
 
-// createWindows creates the hidden veil over the work area and the hidden panel of pw x ph pixels.
+// createWindows creates the hidden veil and the hidden panel of pw x ph pixels.
 func (p *Popup) createWindows(pw, ph int32) error {
-	w := p.work
-	var err error
-	if p.scrim, err = p.newWindow(scrimClass, win.WsExToolWindow|win.WsExTopmost|win.WsExNoActivate, w.Left, w.Top, w.Right-w.Left, w.Bottom-w.Top, win.DwmwcpDoNotRound, win.DwmsbtNone); err != nil {
+	if err := p.createScrim(); err != nil {
 		return err
 	}
-	p.panel, err = p.newWindow(panelClass, win.WsExToolWindow|win.WsExTopmost, p.x, p.y, pw, ph, win.DwmwcpRound, win.DwmsbtTransientWindow)
+	var err error
+	p.panel, err = p.newWindow(panelClass, win.WsExToolWindow|win.WsExTopmost, p.x, p.y, pw, ph)
 	return err
 }
 
-// newWindow creates a hidden window with the dark or light frame; without a backdrop it is clear where nothing is drawn.
-func (p *Popup) newWindow(class string, ex uint32, x, y, w, h int32, corners, backdrop uint32) (uintptr, error) {
+// createScrim creates the veil, a black window over the work area that starts invisible; dim sets how much of it shows.
+func (p *Popup) createScrim() error {
+	w := p.work
+	var err error
+	p.scrim, err = win.CreateWindowEx(win.WsExLayered|win.WsExToolWindow|win.WsExTopmost|win.WsExNoActivate, scrimClass, "", win.WsPopup, w.Left, w.Top, w.Right-w.Left, w.Bottom-w.Top, 0, p.instance)
+	if err != nil {
+		return err
+	}
+	if err := win.DwmSetWindowAttribute(p.scrim, win.DwmwaTransitionsForceDisabled, 1); err != nil {
+		return err
+	}
+	if err := win.DwmSetWindowAttribute(p.scrim, win.DwmwaWindowCornerPreference, win.DwmwcpDoNotRound); err != nil {
+		return err
+	}
+	return win.SetLayeredWindowAttributes(p.scrim, 0)
+}
+
+// newWindow creates a hidden acrylic window with round corners and the dark or light frame.
+func (p *Popup) newWindow(class string, ex uint32, x, y, w, h int32) (uintptr, error) {
 	hwnd, err := win.CreateWindowEx(ex, class, "", win.WsPopup, x, y, w, h, 0, p.instance)
 	if err != nil {
 		return 0, err
@@ -62,8 +79,8 @@ func (p *Popup) newWindow(class string, ex uint32, x, y, w, h int32, corners, ba
 	attrs := [][2]uint32{
 		{win.DwmwaTransitionsForceDisabled, 1},
 		{win.DwmwaUseImmersiveDarkMode, dark},
-		{win.DwmwaWindowCornerPreference, corners},
-		{win.DwmwaSystemBackdropType, backdrop},
+		{win.DwmwaWindowCornerPreference, win.DwmwcpRound},
+		{win.DwmwaSystemBackdropType, win.DwmsbtTransientWindow},
 	}
 	for _, a := range attrs {
 		if err := win.DwmSetWindowAttribute(hwnd, a[0], a[1]); err != nil {
@@ -134,14 +151,6 @@ func scrimWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		return win.DefWindowProc(hwnd, msg, wParam, lParam)
 	}
 	switch uint32(msg) {
-	case win.WmEraseBkgnd:
-		return 1
-	case win.WmPaint:
-		p.paintScrim()
-		return 0
-	case win.WmNcActivate:
-		// always drawn as active, because the veil is never activated and dwm shows acrylic only on active windows.
-		return win.DefWindowProc(hwnd, msg, 1, lParam)
 	case win.WmMouseActivate:
 		return win.MaNoActivate
 	case win.WmLButtonDown, win.WmRButtonDown:

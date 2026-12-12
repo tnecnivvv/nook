@@ -88,9 +88,9 @@ type Popup struct {
 
 // graphics are the direct2d objects of one open popup.
 type graphics struct {
-	panel, scrim *d2d.Target
-	plate        *d2d.Gradient
-	icons        []*d2d.Bitmap
+	panel *d2d.Target
+	plate *d2d.Gradient
+	icons []*d2d.Bitmap
 }
 
 // fonts of the panel and the tooltip.
@@ -266,6 +266,7 @@ func (p *Popup) open(a Anchor) error {
 	win.SetForegroundWindow(p.panel)
 	if !p.animate {
 		p.st, p.e = open, 1
+		p.dim()
 		return nil
 	}
 	p.e = 0
@@ -310,10 +311,6 @@ func (p *Popup) newGraphics(pw, ph int32) error {
 	if g.panel, err = p.factory.NewTarget(p.panel, uint32(pw), uint32(ph), p.dpi); err != nil {
 		return err
 	}
-	ww, wh := p.work.Right-p.work.Left, p.work.Bottom-p.work.Top
-	if g.scrim, err = p.factory.NewTarget(p.scrim, uint32(ww), uint32(wh), 96); err != nil {
-		return err
-	}
 	pal := p.palette()
 	if g.plate, err = g.panel.NewGradient(pal.plateTop, pal.plateBottom); err != nil {
 		return err
@@ -333,7 +330,6 @@ func (p *Popup) destroy() {
 			b.Release()
 		}
 		p.gfx.plate.Release()
-		p.gfx.scrim.Release()
 		p.gfx.panel.Release()
 		p.gfx = nil
 	}

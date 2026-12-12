@@ -80,7 +80,7 @@ func (p *Popup) newTip(i int) (*tooltip, error) {
 	x := max(p.work.Left, min(cx-w/2, p.work.Right-w))
 	bottom := lb.Top + float32(p.cut[i])*lineH - p.scroll
 	y := min(p.y+px(bottom+tipGap, p.dpi), p.work.Bottom-h)
-	if tip.hwnd, err = p.newWindow(tipClass, win.WsExToolWindow|win.WsExTopmost|win.WsExNoActivate, x, y, w, h, win.DwmwcpRound, win.DwmsbtTransientWindow); err != nil {
+	if tip.hwnd, err = p.newWindow(tipClass, win.WsExToolWindow|win.WsExTopmost|win.WsExNoActivate, x, y, w, h); err != nil {
 		return tip, err
 	}
 	tip.target, err = p.factory.NewTarget(tip.hwnd, uint32(w), uint32(h), p.dpi)

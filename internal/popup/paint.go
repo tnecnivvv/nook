@@ -65,19 +65,10 @@ func fade(c d2d.ColorF, a float32) d2d.ColorF {
 	return c
 }
 
-// paintScrim lays the black over the desktop, as dark as the popup is open.
-func (p *Popup) paintScrim() {
-	var ps win.PaintStruct
-	win.BeginPaint(p.scrim, &ps)
-	defer win.EndPaint(p.scrim, &ps)
-	if p.gfx == nil {
-		return
-	}
-	t := p.gfx.scrim
-	t.BeginDraw()
-	t.Clear(d2d.ColorF{A: float32(scrimDim * p.e)})
-	if err := t.EndDraw(); err != nil {
-		log.Printf("popup veil paint: %v", err)
+// dim darkens the desktop as far as the popup is open; windows blends the black veil over it, so nothing is drawn again.
+func (p *Popup) dim() {
+	if err := win.SetLayeredWindowAttributes(p.scrim, byte(scrimDim*p.e*255+0.5)); err != nil {
+		log.Printf("popup veil: %v", err)
 	}
 }
 
