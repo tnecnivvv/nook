@@ -113,6 +113,12 @@ func panelWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case win.WmLButtonUp:
 		p.mouseUp(lParam)
 		return 0
+	case win.WmMouseWheel:
+		p.wheel(int16(wParam >> 16))
+		return 0
+	case win.WmCaptureChanged:
+		p.dragEnd()
+		return 0
 	case win.WmTimer:
 		p.timer(wParam)
 		return 0

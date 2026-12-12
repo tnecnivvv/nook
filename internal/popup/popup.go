@@ -72,6 +72,13 @@ type Popup struct {
 	launching      bool // a start runs
 	lost           bool // the panel lost the focus while a start ran and has not got it back
 
+	mouse    uintptr // last mouse position in the panel, packed like lParam
+	barOn    bool    // the scroll bar shows
+	barWide  bool    // the mouse is over the scroll bar
+	dragging bool    // the scroll bar's thumb is held
+	dragY    float32 // where the thumb was grabbed, in dip
+	dragFrom float32 // content offset when the thumb was grabbed
+
 	panel, scrim uintptr
 	gfx          *graphics
 }
@@ -230,6 +237,7 @@ func (p *Popup) open(a Anchor) error {
 	p.ax, p.ay = anchor(tile, p.x, p.y, right, p.w, p.h, dpi)
 	p.scroll, p.seq = 0, p.seq+1
 	p.hover, p.pressed, p.focus, p.keys, p.tracking, p.hint, p.lost = -1, -1, -1, false, false, -1, false
+	p.barOn, p.barWide, p.dragging = false, false, false
 	p.iconSize = int(px(iconSize, dpi))
 	p.icons.prune(s, p.iconSize)
 	p.icons.want(s, p.iconSize)

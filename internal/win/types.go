@@ -100,6 +100,7 @@ const (
 	WmLButtonUp   = 0x0202
 	WmRButtonDown = 0x0204
 	WmRButtonUp   = 0x0205
+	WmMouseWheel  = 0x020A
 	WmMouseLeave  = 0x02A3
 
 	WaInactive = 0

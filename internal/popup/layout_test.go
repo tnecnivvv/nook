@@ -114,6 +114,25 @@ func TestSnap(t *testing.T) {
 	}
 }
 
+func TestWhole(t *testing.T) {
+	tests := []struct {
+		v    float32
+		dpi  uint32
+		want float32
+	}{
+		{61, 96, 61},
+		{61.4, 96, 61},
+		{61, 120, 60.8},
+		{61, 144, 61.333332},
+		{122, 168, 122.28571},
+	}
+	for _, tt := range tests {
+		if got := whole(tt.v, tt.dpi); math.Abs(float64(got-tt.want)) > 1e-4 {
+			t.Errorf("whole(%v, %d) = %v, want %v", tt.v, tt.dpi, got, tt.want)
+		}
+	}
+}
+
 func TestAt(t *testing.T) {
 	g := newGrid(20)
 	tests := []struct {

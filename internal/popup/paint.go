@@ -21,7 +21,7 @@ const (
 type palette struct {
 	tint, text                  d2d.ColorF
 	plateTop, plateBottom, edge d2d.ColorF
-	press, ring                 d2d.ColorF
+	press, ring, bar            d2d.ColorF
 	hint, hintText              d2d.ColorF
 }
 
@@ -34,6 +34,7 @@ var (
 		edge:        d2d.ColorF{R: 1, G: 1, B: 1, A: 0.35},
 		press:       d2d.ColorF{A: 0.08},
 		ring:        d2d.ColorF{A: 0.60},
+		bar:         d2d.ColorF{A: 0.35},
 		hint:        d2d.ColorF{A: 0.70},
 		hintText:    d2d.ColorF{R: 1, G: 1, B: 1, A: 1},
 	}
@@ -45,6 +46,7 @@ var (
 		edge:        d2d.ColorF{R: 1, G: 1, B: 1, A: 0.18},
 		press:       d2d.ColorF{A: 0.08},
 		ring:        d2d.ColorF{R: 1, G: 1, B: 1, A: 0.70},
+		bar:         d2d.ColorF{R: 1, G: 1, B: 1, A: 0.35},
 		hint:        d2d.ColorF{A: 0.50},
 		hintText:    d2d.ColorF{R: 1, G: 1, B: 1, A: 1},
 	}
@@ -79,7 +81,7 @@ func (p *Popup) paintScrim() {
 	}
 }
 
-// paintPanel draws the tint, the title and the entries, zoomed and faded by how far the popup is open.
+// paintPanel draws the tint, the title, the entries and the scroll bar, zoomed and faded by how far the popup is open.
 func (p *Popup) paintPanel() {
 	var ps win.PaintStruct
 	win.BeginPaint(p.panel, &ps)
@@ -102,6 +104,8 @@ func (p *Popup) paintPanel() {
 		}
 	}
 	t.PopClip()
+	t.SetTransform(v.s, v.x, v.y)
+	p.drawBar(pal, alpha)
 	t.SetTransform(1, 0, 0)
 	if e := t.EndDraw(); err == nil {
 		err = e
@@ -120,15 +124,30 @@ func (p *Popup) drawTitle(pal palette, alpha float32) error {
 	return p.gfx.panel.DrawText(name, p.titleFormat, p.g.title(), fade(c, alpha))
 }
 
+// drawBar draws the thumb of the scroll bar while it shows, wide while the mouse is over the bar or holds the thumb.
+func (p *Popup) drawBar(pal palette, alpha float32) {
+	if !p.barOn {
+		return
+	}
+	_, thumb, ok := bar(p.g, p.scroll, p.barWide || p.dragging)
+	if !ok {
+		return
+	}
+	r := snap(thumb, 0, p.dpi)
+	p.gfx.panel.FillRoundedRect(r, (r.Right-r.Left)/2, fade(pal.bar, alpha))
+}
+
 // drawEntry draws the plate, the icon, the name and the focus ring of entry i, skipping entries scrolled out of sight; a hovered plate grows and a pressed one shrinks and darkens, and the hint takes the place of the name after a failed start.
 func (p *Popup) drawEntry(i int, v view, pal palette, alpha float32) error {
 	t := p.gfx.panel
 	pl, lb := p.g.plate(i), p.g.label(i)
 	c := p.g.clip()
-	if lb.Bottom-p.scroll < c.Top || pl.Top-p.scroll > c.Bottom {
+	// scrolled by whole pixels, so icons and names look the same at every offset.
+	scroll := whole(p.scroll, p.dpi)
+	if lb.Bottom-scroll < c.Top || pl.Top-scroll > c.Bottom {
 		return nil
 	}
-	sv := v.shift(0, -p.scroll)
+	sv := v.shift(0, -scroll)
 	scale, pressed := float32(1), p.pressed == i && p.hover == i
 	switch {
 	case pressed:
@@ -152,7 +171,7 @@ func (p *Popup) drawEntry(i int, v view, pal palette, alpha float32) error {
 		t.DrawRoundedRect(p.g.ring(i), ringRadius, ringWidth, fade(pal.ring, alpha))
 	}
 	if p.hint == i {
-		r := snap(p.g.hint(i), p.scroll, p.dpi)
+		r := snap(p.g.hint(i), scroll, p.dpi)
 		t.FillRoundedRect(r, hintH/2, fade(pal.hint, alpha))
 		// directwrite centers the whole line, which puts the letters below the middle.
 		r.Top, r.Bottom = r.Top-hintLift, r.Bottom-hintLift

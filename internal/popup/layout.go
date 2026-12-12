@@ -198,8 +198,12 @@ func move(i, n, cols, dx, dy int) int {
 
 // snap returns r with its edges on whole pixels at dpi when it is drawn scrolled by scroll.
 func snap(r d2d.RectF, scroll float32, dpi uint32) d2d.RectF {
-	to := func(v float32) float32 { return float32(px(v, dpi)) * 96 / float32(dpi) }
-	return d2d.RectF{Left: to(r.Left), Top: to(r.Top-scroll) + scroll, Right: to(r.Right), Bottom: to(r.Bottom-scroll) + scroll}
+	return d2d.RectF{Left: whole(r.Left, dpi), Top: whole(r.Top-scroll, dpi) + scroll, Right: whole(r.Right, dpi), Bottom: whole(r.Bottom-scroll, dpi) + scroll}
+}
+
+// whole returns the dip value closest to v that is a whole number of pixels at dpi.
+func whole(v float32, dpi uint32) float32 {
+	return float32(px(v, dpi)) * 96 / float32(dpi)
 }
 
 // px turns dip into pixels at dpi.

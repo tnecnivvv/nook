@@ -3,6 +3,7 @@ package popup
 import (
 	"log"
 
+	"nook/internal/d2d"
 	"nook/internal/win"
 )
 
@@ -10,6 +11,8 @@ import (
 const (
 	hintTimer = 1
 	hintMs    = 4000
+	barTimer  = 2
+	barMs     = 1000 // how long the scroll bar stays after the last scroll while the mouse is outside
 )
 
 // point turns a client point in pixels, packed in lParam, into dip.
@@ -25,45 +28,113 @@ func (p *Popup) hit(lParam uintptr) int {
 }
 
 func (p *Popup) mouseMove(lParam uintptr) {
+	p.mouse = lParam
 	if !p.tracking {
 		if err := win.TrackMouseEvent(&win.TrackMouseEventData{Flags: win.TmeLeave, HWnd: p.panel}); err != nil {
 			log.Printf("popup track mouse: %v", err)
 		}
 		p.tracking = true
 	}
-	hover := -1
+	x, y := p.point(lParam)
+	if p.dragging {
+		p.setScroll(drag(p.g, p.dragFrom, y-p.dragY))
+		return
+	}
+	on, wide, hover := p.g.maxScroll() > 0, onBar(p.g, x, y), -1
 	if p.st == open {
 		hover = p.hit(lParam)
 	}
-	if hover != p.hover {
-		p.hover = hover
+	if on != p.barOn || wide != p.barWide || hover != p.hover {
+		p.barOn, p.barWide, p.hover = on, wide, hover
 		win.InvalidateRect(p.panel)
 	}
 }
 
 func (p *Popup) mouseLeave() {
 	p.tracking, p.hover, p.pressed = false, -1, -1
+	if !p.dragging {
+		p.barOn, p.barWide = false, false
+	}
 	win.InvalidateRect(p.panel)
 }
 
-// mouseDown presses an entry.
+// mouseDown grabs the thumb of the scroll bar or presses an entry; a click on the track beside the thumb does nothing.
 func (p *Popup) mouseDown(lParam uintptr) {
 	p.hideHint()
 	p.pressed = -1
 	if p.st == open {
 		p.pressed = p.hit(lParam)
+		if x, y := p.point(lParam); onBar(p.g, x, y) {
+			p.grab(y)
+		}
 	}
 	win.InvalidateRect(p.panel)
 }
 
-// mouseUp starts the entry the press began on when the mouse is still over it.
+// grab begins dragging the thumb of the scroll bar when y is on it.
+func (p *Popup) grab(y float32) {
+	_, thumb, ok := bar(p.g, p.scroll, true)
+	if !ok || y < thumb.Top || y >= thumb.Bottom {
+		return
+	}
+	p.dragging, p.dragY, p.dragFrom = true, y, p.scroll
+	win.SetCapture(p.panel)
+}
+
+// mouseUp lets go of the thumb, or starts the entry the press began on when the mouse is still over it.
 func (p *Popup) mouseUp(lParam uintptr) {
+	if p.dragging {
+		win.ReleaseCapture()
+		return
+	}
 	i := p.pressed
 	p.pressed = -1
 	win.InvalidateRect(p.panel)
 	if i >= 0 && p.st == open && p.hit(lParam) == i {
 		p.launch(i)
 	}
+}
+
+// dragEnd ends a thumb drag when the panel loses the mouse capture, which ReleaseCapture causes too.
+func (p *Popup) dragEnd() {
+	if !p.dragging {
+		return
+	}
+	p.dragging = false
+	if x, y := p.point(p.mouse); inside(d2d.RectF{Right: p.w, Bottom: p.h}, x, y) {
+		p.mouseMove(p.mouse)
+		return
+	}
+	p.tracking, p.barWide = false, false
+	p.showBar()
+}
+
+// wheel scrolls by a wheel turn of delta.
+func (p *Popup) wheel(delta int16) {
+	if p.st == open && !p.dragging {
+		p.setScroll(wheel(p.scroll, delta, p.g.maxScroll()))
+	}
+}
+
+// setScroll moves the content to offset s, shows the scroll bar and finds the entry that is now under the mouse.
+func (p *Popup) setScroll(s float32) {
+	if s == p.scroll {
+		return
+	}
+	p.scroll = s
+	if p.tracking && !p.dragging {
+		p.hover = p.hit(p.mouse)
+	}
+	p.showBar()
+}
+
+// showBar shows the scroll bar and lets the timer hide it again when the mouse is outside the panel.
+func (p *Popup) showBar() {
+	p.barOn = true
+	if err := win.SetTimer(p.panel, barTimer, barMs); err != nil {
+		log.Printf("popup bar timer: %v", err)
+	}
+	win.InvalidateRect(p.panel)
 }
 
 // key handles a key press in the panel: Esc closes, the arrows move the focus and Enter starts the focused entry.
@@ -94,7 +165,7 @@ func (p *Popup) moveFocus(dx, dy int) {
 	} else {
 		p.focus = move(p.focus, p.g.n, p.g.cols, dx, dy)
 	}
-	p.scroll = reveal(p.g, p.scroll, p.focus)
+	p.setScroll(reveal(p.g, p.scroll, p.focus))
 	win.InvalidateRect(p.panel)
 }
 
@@ -126,7 +197,14 @@ func (p *Popup) hideHint() {
 }
 
 func (p *Popup) timer(id uintptr) {
-	if id == hintTimer {
+	switch id {
+	case hintTimer:
 		p.hideHint()
+	case barTimer:
+		win.KillTimer(p.panel, barTimer)
+		if !p.tracking && !p.dragging {
+			p.barOn = false
+			win.InvalidateRect(p.panel)
+		}
 	}
 }
