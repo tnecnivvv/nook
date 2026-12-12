@@ -53,6 +53,13 @@ func (l *TextLayout) Metrics() (TextMetrics, error) {
 	return TextMetrics{Width: m.Width, Height: m.Height, Lines: int(m.LineCount)}, nil
 }
 
+// MinWidth returns the narrowest box width in dip that breaks no word apart, which is the width of the widest word.
+func (l *TextLayout) MinWidth() (float32, error) {
+	var w float32
+	hr, _, _ := syscall.SyscallN(l.o.Vtbl[layoutDetermineMinWidth], uintptr(unsafe.Pointer(l.o)), uintptr(unsafe.Pointer(&w)))
+	return w, com.Check("DetermineMinWidth", hr)
+}
+
 // PosAt returns the caret place nearest to a point in the box, as an index into the utf16 text.
 func (l *TextLayout) PosAt(x, y float32) int {
 	var trailing, inside int32

@@ -131,6 +131,7 @@ const (
 	formatSetTrimming           = 9
 
 	layoutGetMetrics          = 60
+	layoutDetermineMinWidth   = 63
 	layoutHitTestPoint        = 64
 	layoutHitTestTextPosition = 65
 )

@@ -22,6 +22,7 @@ var (
 	procFindWindowExW              = user32.NewProc("FindWindowExW")
 	procFindWindowW                = user32.NewProc("FindWindowW")
 	procGetCursorPos               = user32.NewProc("GetCursorPos")
+	procGetDoubleClickTime         = user32.NewProc("GetDoubleClickTime")
 	procGetDpiForWindow            = user32.NewProc("GetDpiForWindow")
 	procGetMessageW                = user32.NewProc("GetMessageW")
 	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
@@ -192,6 +193,12 @@ func SetTimer(hwnd, id uintptr, ms uint32) error {
 		return err
 	}
 	return nil
+}
+
+// GetDoubleClickTime returns the double click time in milliseconds, which windows also waits before it shows a tooltip.
+func GetDoubleClickTime() uint32 {
+	r, _, _ := procGetDoubleClickTime.Call()
+	return uint32(r)
 }
 
 // KillTimer stops a timer started with SetTimer.

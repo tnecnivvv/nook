@@ -144,10 +144,12 @@ const (
 
 	WmMouseActivate     = 0x0021
 	WmWindowPosChanging = 0x0046
+	WmNcHitTest         = 0x0084
 	WmNcActivate        = 0x0086
 	WmCaptureChanged    = 0x0215
 
-	MaNoActivate = 3
+	MaNoActivate  = 3
+	HtTransparent = ^uintptr(0)
 
 	SwHide           = 0
 	SwShowNoActivate = 4

@@ -9,6 +9,7 @@ import (
 const (
 	panelClass = "Nook.Popup"
 	scrimClass = "Nook.Veil"
+	tipClass   = "Nook.Tooltip"
 )
 
 var (
@@ -17,13 +18,14 @@ var (
 	// the procedures are created once, because go allows only a limited number of callbacks.
 	panelProc = windows.NewCallback(panelWndProc)
 	scrimProc = windows.NewCallback(scrimWndProc)
+	tipProc   = windows.NewCallback(tipWndProc)
 )
 
 func registerClasses(instance uintptr) error {
 	for _, c := range []struct {
 		name string
 		proc uintptr
-	}{{panelClass, panelProc}, {scrimClass, scrimProc}} {
+	}{{panelClass, panelProc}, {scrimClass, scrimProc}, {tipClass, tipProc}} {
 		n, err := windows.UTF16PtrFromString(c.name)
 		if err != nil {
 			return err
@@ -145,6 +147,27 @@ func scrimWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case win.WmLButtonDown, win.WmRButtonDown:
 		p.Close()
 		return 0
+	}
+	return win.DefWindowProc(hwnd, msg, wParam, lParam)
+}
+
+func tipWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
+	p := current
+	if p == nil || p.tip == nil || p.tip.hwnd != hwnd {
+		return win.DefWindowProc(hwnd, msg, wParam, lParam)
+	}
+	switch uint32(msg) {
+	case win.WmEraseBkgnd:
+		return 1
+	case win.WmPaint:
+		p.paintTip()
+		return 0
+	case win.WmNcActivate:
+		// always drawn as active, because the tooltip is never activated and dwm shows acrylic only on active windows.
+		return win.DefWindowProc(hwnd, msg, 1, lParam)
+	case win.WmNcHitTest:
+		// the mouse goes through to the panel, so the tooltip never takes the hover or a click from an entry.
+		return win.HtTransparent
 	}
 	return win.DefWindowProc(hwnd, msg, wParam, lParam)
 }

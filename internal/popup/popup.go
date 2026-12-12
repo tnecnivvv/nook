@@ -41,6 +41,7 @@ type Popup struct {
 	titleFormat    *d2d.TextFormat
 	labelFormat    *d2d.TextFormat
 	hintFormat     *d2d.TextFormat
+	tipFormat      *d2d.TextFormat
 	taskbarCreated uint32
 	icons          *iconCache
 	launched       chan launchResult
@@ -61,8 +62,9 @@ type Popup struct {
 	e         float64 // how far open, 0 to 1
 	scroll    float32 // content offset in dip
 	names     []string
-	iconSize  int // icon size in pixels
-	seq       int // counts the openings, so a late start result finds out whether its popup is still open
+	cut       []int // label lines an entry shows of a name that is cut, so it gets a tooltip below them, or 0
+	iconSize  int   // icon size in pixels
+	seq       int   // counts the openings, so a late start result finds out whether its popup is still open
 
 	hover, pressed int  // entry under the mouse and entry the left button went down on, or -1
 	focus          int  // entry with the keyboard focus
@@ -80,6 +82,7 @@ type Popup struct {
 	dragFrom float32 // content offset when the thumb was grabbed
 
 	panel, scrim uintptr
+	tip          *tooltip // nil while none shows
 	gfx          *graphics
 }
 
@@ -90,11 +93,12 @@ type graphics struct {
 	icons        []*d2d.Bitmap
 }
 
-// title and label fonts.
+// fonts of the panel and the tooltip.
 var (
 	titleFormat = d2d.Format{Family: "Segoe UI Variable Display", Size: 20, Weight: d2d.Semibold, Center: true, Middle: true, Ellipsis: true}
 	labelFormat = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Wrap: true, Ellipsis: true}
 	hintFormat  = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Middle: true, Ellipsis: true}
+	tipFormat   = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Wrap: true}
 )
 
 // New prepares the popup with the factories it shares with the tiles; host is the hidden window that gets the popup's messages.
@@ -120,6 +124,12 @@ func New(host, instance uintptr, factory *d2d.Factory, write *d2d.WriteFactory) 
 	if p.hintFormat, err = write.NewFormat(hintFormat); err != nil {
 		p.titleFormat.Release()
 		p.labelFormat.Release()
+		return nil, err
+	}
+	if p.tipFormat, err = write.NewFormat(tipFormat); err != nil {
+		p.titleFormat.Release()
+		p.labelFormat.Release()
+		p.hintFormat.Release()
 		return nil, err
 	}
 	current = p
@@ -157,6 +167,7 @@ func (p *Popup) Close() {
 	if p == nil || p.st == closed || p.st == closing {
 		return
 	}
+	p.hideTip()
 	if !p.animate {
 		p.destroy()
 		return
@@ -173,7 +184,8 @@ func (p *Popup) Destroy() {
 	p.titleFormat.Release()
 	p.labelFormat.Release()
 	p.hintFormat.Release()
-	p.titleFormat, p.labelFormat, p.hintFormat = nil, nil, nil
+	p.tipFormat.Release()
+	p.titleFormat, p.labelFormat, p.hintFormat, p.tipFormat = nil, nil, nil, nil
 	if current == p {
 		current = nil
 	}
@@ -230,6 +242,7 @@ func (p *Popup) open(a Anchor) error {
 	}
 	p.g = newGrid(len(s.Items))
 	p.g.lines = p.lastLines()
+	p.measureCut()
 	p.w, p.h = p.g.size()
 	pw, ph := px(p.w, dpi), px(p.h, dpi)
 	var right bool
@@ -263,22 +276,31 @@ func (p *Popup) open(a Anchor) error {
 // lastLines returns how many lines the longest name takes that can be in the last shown row, 1 or 2, so the panel ends right below it.
 func (p *Popup) lastLines() int {
 	for _, name := range p.names[p.g.bottom():] {
-		l, err := p.write.NewTextLayout(name, p.labelFormat, labelW, labelH)
+		lines, _, err := p.measureName(name)
 		if err != nil {
 			log.Printf("popup name %s: %v", name, err)
 			return 2
 		}
-		m, err := l.Metrics()
-		l.Release()
-		if err != nil {
-			log.Printf("popup name %s: %v", name, err)
-			return 2
-		}
-		if m.Lines > 1 {
+		if lines > 1 {
 			return 2
 		}
 	}
 	return 1
+}
+
+// measureName returns how many label lines a name takes with room for all of them, and whether its label is cut: by a third line or by a word too wide for a line.
+func (p *Popup) measureName(name string) (lines int, cut bool, err error) {
+	l, err := p.write.NewTextLayout(name, p.labelFormat, labelW, 1000)
+	if err != nil {
+		return 0, false, err
+	}
+	defer l.Release()
+	m, err := l.Metrics()
+	if err != nil {
+		return 0, false, err
+	}
+	word, err := l.MinWidth()
+	return m.Lines, m.Lines > 2 || word > labelW, err
 }
 
 func (p *Popup) newGraphics(pw, ph int32) error {
@@ -305,6 +327,7 @@ func (p *Popup) newGraphics(pw, ph int32) error {
 
 // destroy closes the popup at once: frees the graphics, destroys the windows and puts the tile back.
 func (p *Popup) destroy() {
+	p.hideTip()
 	if p.gfx != nil {
 		for _, b := range p.gfx.icons {
 			b.Release()

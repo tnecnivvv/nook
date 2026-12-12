@@ -13,6 +13,7 @@ const (
 	hintMs    = 4000
 	barTimer  = 2
 	barMs     = 1000 // how long the scroll bar stays after the last scroll while the mouse is outside
+	tipTimer  = 3
 )
 
 // point turns a client point in pixels, packed in lParam, into dip.
@@ -45,12 +46,17 @@ func (p *Popup) mouseMove(lParam uintptr) {
 		hover = p.hit(lParam)
 	}
 	if on != p.barOn || wide != p.barWide || hover != p.hover {
-		p.barOn, p.barWide, p.hover = on, wide, hover
+		p.barOn, p.barWide = on, wide
+		if hover != p.hover {
+			p.hover = hover
+			p.hoverChanged()
+		}
 		win.InvalidateRect(p.panel)
 	}
 }
 
 func (p *Popup) mouseLeave() {
+	p.hideTip()
 	p.tracking, p.hover, p.pressed = false, -1, -1
 	if !p.dragging {
 		p.barOn, p.barWide = false, false
@@ -61,6 +67,7 @@ func (p *Popup) mouseLeave() {
 // mouseDown grabs the thumb of the scroll bar or presses an entry; a click on the track beside the thumb does nothing.
 func (p *Popup) mouseDown(lParam uintptr) {
 	p.hideHint()
+	p.hideTip()
 	p.pressed = -1
 	if p.st == open {
 		p.pressed = p.hit(lParam)
@@ -124,6 +131,7 @@ func (p *Popup) setScroll(s float32) {
 	p.scroll = s
 	if p.tracking && !p.dragging {
 		p.hover = p.hit(p.mouse)
+		p.hoverChanged()
 	}
 	p.showBar()
 }
@@ -206,5 +214,8 @@ func (p *Popup) timer(id uintptr) {
 			p.barOn = false
 			win.InvalidateRect(p.panel)
 		}
+	case tipTimer:
+		win.KillTimer(p.panel, tipTimer)
+		p.showTip()
 	}
 }
