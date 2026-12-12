@@ -10,6 +10,9 @@ import (
 // start begins opening or closing from the current open level; the message loop then calls step once per display frame.
 func (p *Popup) start(s state) {
 	p.st, p.at, p.from = s, time.Now(), p.e
+	if s == opening {
+		p.at = p.at.Add(-openLead)
+	}
 	if !p.animating {
 		p.animating = true
 		msgwin.Animate(p.step)

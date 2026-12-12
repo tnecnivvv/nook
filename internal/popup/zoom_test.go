@@ -15,6 +15,7 @@ func TestLevels(t *testing.T) {
 		want float64
 	}{
 		{"open start", openLevel(0), 0},
+		{"open first picture", openLevel(float64(openLead) / float64(openTime)), 0.115264},
 		{"open half", openLevel(0.5), 0.875},
 		{"open end", openLevel(1), 1},
 		{"close start", closeLevel(0, 1), 1},

@@ -6,6 +6,7 @@ import "time"
 const (
 	openTime   = 250 * time.Millisecond
 	closeTime  = 200 * time.Millisecond
+	openLead   = 10 * time.Millisecond // how far into the opening the first picture is, because at its very start nothing shows yet
 	startScale = 0.3
 )
 
