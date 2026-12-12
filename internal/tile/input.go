@@ -20,7 +20,8 @@ func (t *Tile) mouseMove() {
 		t.hover = true
 		win.InvalidateRect(t.hwnd)
 	}
-	if !t.pressed {
+	// the tile of an open popup stays where the popup expects it.
+	if !t.pressed || t == t.m.lifted {
 		return
 	}
 	cur, err := win.GetCursorPos()
@@ -57,7 +58,7 @@ func (t *Tile) mouseDown() {
 	win.InvalidateRect(t.hwnd)
 }
 
-// mouseUp ends a press or a drag; a click does nothing yet.
+// mouseUp ends a press or a drag; a click without dragging opens the popup.
 func (t *Tile) mouseUp() {
 	if !t.pressed {
 		return
@@ -70,6 +71,9 @@ func (t *Tile) mouseUp() {
 		t.drop()
 	}
 	win.InvalidateRect(t.hwnd)
+	if !dragged && t.m.open != nil {
+		t.m.open(t)
+	}
 }
 
 // captureLost ends a press or drag when another window took the mouse; a drag snaps like a drop.

@@ -105,7 +105,7 @@ func run() int {
 		return 1
 	}
 	// without tiles nook keeps running, so it can still be quit from the tray.
-	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify); err != nil {
+	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify, nil); err != nil {
 		log.Printf("tiles: %v", err)
 	}
 

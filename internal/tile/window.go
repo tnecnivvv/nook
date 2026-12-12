@@ -55,11 +55,11 @@ func (t *Tile) createWindow() error {
 	return nil
 }
 
-// keepZ holds a tile at its z-order place: at the bottom, which is right above the desktop because windows keeps the desktop below all other windows, or topmost while "show desktop" is on.
-func (m *Manager) keepZ(lParam uintptr) {
+// keepZ holds a tile at its z-order place: at the bottom, which is right above the desktop because windows keeps the desktop below all other windows, or topmost while "show desktop" is on or a popup is open from it.
+func (m *Manager) keepZ(t *Tile, lParam uintptr) {
 	wp := win.WindowPosAt(lParam)
 	if wp.Flags&win.SwpNoZOrder == 0 {
-		wp.InsertAfter = m.zAfter()
+		wp.InsertAfter = m.zAfter(t)
 	}
 }
 
@@ -95,7 +95,7 @@ func tileWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case win.WmMouseActivate:
 		return win.MaNoActivate
 	case win.WmWindowPosChanging:
-		t.m.keepZ(lParam)
+		t.m.keepZ(t, lParam)
 	case win.WmMouseMove:
 		t.mouseMove()
 		return 0

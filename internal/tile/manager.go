@@ -33,15 +33,17 @@ type Manager struct {
 	watching       bool    // the desktop is in front, so the layout timer runs
 	busy           bool    // explorer is being asked for the grid or the tiles are being placed
 	hinted         bool    // the sign out hint was shown and no read worked since
+	lifted         *Tile   // kept above the veil of an open popup
 	notify         func(text string)
+	open           func(t *Tile)
 }
 
 // scalingHint asks to sign out while explorer keeps the grid of the old display scaling.
 const scalingHint = "Display scaling changed. Sign out and back in so Nook can place your stacks exactly."
 
-// New creates a tile for every stack; a tile that fails is logged and left out, and notify shows a windows notification.
-func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string)) (*Manager, error) {
-	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify}
+// New creates a tile for every stack; a tile that fails is logged and left out, notify shows a windows notification and open gets the tile that was clicked.
+func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string), open func(t *Tile)) (*Manager, error) {
+	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify, open: open}
 	msg, err := win.RegisterWindowMessage("TaskbarCreated")
 	if err != nil {
 		return nil, err
@@ -218,6 +220,21 @@ func (m *Manager) centers(skip *Tile) []win.Point {
 		}
 	}
 	return out
+}
+
+// Each calls f for every tile; it does nothing on a nil manager.
+func (m *Manager) Each(f func(t *Tile)) {
+	if m == nil {
+		return
+	}
+	for _, t := range m.tiles {
+		f(t)
+	}
+}
+
+// Graphics returns the direct2d and directwrite factories the tiles draw with, for other windows of nook to share.
+func (m *Manager) Graphics() (*d2d.Factory, *d2d.WriteFactory) {
+	return m.factory, m.write
 }
 
 // setDark switches the frame of all tiles and draws them again.

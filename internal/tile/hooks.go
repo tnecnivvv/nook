@@ -179,15 +179,15 @@ func (m *Manager) covered(desk uintptr) bool {
 func (m *Manager) setRaised(on bool) {
 	m.raised = on
 	for _, t := range m.tiles {
-		if err := win.SetWindowPos(t.hwnd, m.zAfter(), 0, 0, 0, 0, win.SwpNoMove|win.SwpNoSize|win.SwpNoActivate); err != nil {
+		if err := win.SetWindowPos(t.hwnd, m.zAfter(t), 0, 0, 0, 0, win.SwpNoMove|win.SwpNoSize|win.SwpNoActivate); err != nil {
 			log.Printf("tile %s z-order: %v", t.stack.ID, err)
 		}
 	}
 }
 
-// zAfter is the z-order place for all tiles: topmost while "show desktop" is on, else the bottom, which loses topmost too.
-func (m *Manager) zAfter() uintptr {
-	if m.raised {
+// zAfter is the z-order place of a tile: topmost while "show desktop" is on or a popup is open from it, else the bottom, which loses topmost too.
+func (m *Manager) zAfter(t *Tile) uintptr {
+	if m.raised || t == m.lifted {
 		return win.HwndTopmost
 	}
 	return win.HwndBottom
