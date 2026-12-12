@@ -56,6 +56,29 @@ func TestCells(t *testing.T) {
 	}
 }
 
+func TestRing(t *testing.T) {
+	tests := []struct {
+		n, lines, i int
+		bottom      float32
+	}{
+		{n: 11, lines: 1, i: 0, bottom: 170},
+		{n: 11, lines: 1, i: 8, bottom: 398},
+		{n: 11, lines: 2, i: 8, bottom: 414},
+		{n: 1, lines: 1, i: 0, bottom: 154},
+	}
+	for _, tt := range tests {
+		g := newGrid(tt.n)
+		g.lines = tt.lines
+		r := g.ring(tt.i)
+		if r.Bottom != tt.bottom {
+			t.Errorf("ring(%d) of %d with %d lines ends at %v, want %v", tt.i, tt.n, tt.lines, r.Bottom, tt.bottom)
+		}
+		if c := g.clip(); r.Top-ringWidth/2 < c.Top || r.Bottom+ringWidth/2 > c.Bottom {
+			t.Errorf("ring(%d) of %d with %d lines is cut: %v to %v in %v to %v", tt.i, tt.n, tt.lines, r.Top, r.Bottom, c.Top, c.Bottom)
+		}
+	}
+}
+
 func TestAt(t *testing.T) {
 	g := newGrid(20)
 	tests := []struct {

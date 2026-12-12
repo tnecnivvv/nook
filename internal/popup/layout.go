@@ -24,6 +24,9 @@ const (
 	labelH      = 2 * lineH
 	maxRows     = 4 // rows shown before the content scrolls
 	tileGap     = 8 // between tile and panel
+	ringGap     = 3 // between an entry and its focus ring
+	ringWidth   = 2
+	edgeRoom    = ringGap + ringWidth // how far the focus ring reaches out of an entry, kept clear of the clip
 )
 
 // grid is the arrangement of n entries in a panel.
@@ -88,6 +91,24 @@ func (g grid) label(i int) d2d.RectF {
 func (g grid) content() d2d.RectF {
 	w, h := g.size()
 	return d2d.RectF{Top: titleH, Right: w, Bottom: h - padBottom}
+}
+
+// clip is the area the entries are drawn in: the content, reaching a little over both ends so the focus ring and a hovered plate in the first row and the focus ring in the last row stay whole.
+func (g grid) clip() d2d.RectF {
+	c := g.content()
+	c.Top -= edgeRoom
+	c.Bottom += edgeRoom
+	return c
+}
+
+// ring is the line of the focus ring around the plate and the name of entry i in dip, without scrolling; in rows that can be shown last it ends below the lines the panel leaves room for.
+func (g grid) ring(i int) d2d.RectF {
+	p, l := g.plate(i), g.label(i)
+	if i >= g.bottom() {
+		l.Bottom = l.Top + float32(g.lines)*lineH
+	}
+	const out = ringGap + ringWidth/2
+	return d2d.RectF{Left: l.Left - out, Top: p.Top - out, Right: l.Right + out, Bottom: l.Bottom + out}
 }
 
 // title is the title zone in dip.

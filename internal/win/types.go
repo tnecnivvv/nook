@@ -107,7 +107,9 @@ const (
 	VkReturn = 0x0D
 	VkEscape = 0x1B
 	VkSpace  = 0x20
+	VkLeft   = 0x25
 	VkUp     = 0x26
+	VkRight  = 0x27
 	VkDown   = 0x28
 
 	SwShow = 5
@@ -185,6 +187,12 @@ const (
 	smtoAbortIfHung = 0x0002
 
 	pmRemove = 0x0001
+
+	asfwAny = ^uintptr(0)
+
+	seeMaskNoAsync  = 0x00000100
+	seeMaskFlagNoUI = 0x00000400
+	swShowNormal    = 1
 )
 
 // Rect is the win32 RECT.

@@ -12,8 +12,42 @@ var (
 	shell32 = windows.NewLazySystemDLL("shell32.dll")
 
 	procSHCreateItemFromParsingName = shell32.NewProc("SHCreateItemFromParsingName")
+	procShellExecuteExW             = shell32.NewProc("ShellExecuteExW")
 	procShellNotifyIconW            = shell32.NewProc("Shell_NotifyIconW")
 )
+
+// shellExecuteInfo is SHELLEXECUTEINFOW.
+type shellExecuteInfo struct {
+	size       uint32
+	mask       uint32
+	hwnd       uintptr
+	verb       *uint16
+	file       *uint16
+	parameters *uint16
+	directory  *uint16
+	show       int32
+	instApp    uintptr
+	idList     uintptr
+	class      *uint16
+	keyClass   uintptr
+	hotKey     uint32
+	icon       uintptr
+	process    uintptr
+}
+
+// ShellExecute opens a file with its default action, like a double click in explorer, and waits until the start is handed over; it shows no error dialog, and a cancelled admin prompt returns ERROR_CANCELLED.
+func ShellExecute(path string) error {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	info := shellExecuteInfo{mask: seeMaskNoAsync | seeMaskFlagNoUI, file: p, show: swShowNormal}
+	info.size = uint32(unsafe.Sizeof(info))
+	if r, _, err := procShellExecuteExW.Call(uintptr(unsafe.Pointer(&info))); r == 0 {
+		return err
+	}
+	return nil
+}
 
 // ShellNotifyIcon adds, changes or removes a tray icon.
 func ShellNotifyIcon(message uint32, data *NotifyIconData) error {

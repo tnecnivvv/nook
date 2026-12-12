@@ -94,10 +94,27 @@ func panelWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		return win.DefWindowProc(hwnd, msg, 1, lParam)
 	case win.WmActivate:
 		if wParam&0xFFFF == win.WaInactive {
-			p.Close()
+			p.deactivated()
+		} else {
+			p.lost = false
 		}
 	case win.WmKeyDown:
 		p.key(wParam)
+		return 0
+	case win.WmMouseMove:
+		p.mouseMove(lParam)
+		return 0
+	case win.WmMouseLeave:
+		p.mouseLeave()
+		return 0
+	case win.WmLButtonDown:
+		p.mouseDown(lParam)
+		return 0
+	case win.WmLButtonUp:
+		p.mouseUp(lParam)
+		return 0
+	case win.WmTimer:
+		p.timer(wParam)
 		return 0
 	}
 	return win.DefWindowProc(hwnd, msg, wParam, lParam)

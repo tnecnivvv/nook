@@ -40,8 +40,10 @@ type Popup struct {
 	write          *d2d.WriteFactory
 	titleFormat    *d2d.TextFormat
 	labelFormat    *d2d.TextFormat
+	hintFormat     *d2d.TextFormat
 	taskbarCreated uint32
 	icons          *iconCache
+	launched       chan launchResult
 
 	a         Anchor
 	st        state
@@ -60,6 +62,16 @@ type Popup struct {
 	scroll    float32 // content offset in dip
 	names     []string
 	iconSize  int // icon size in pixels
+	seq       int // counts the openings, so a late start result finds out whether its popup is still open
+
+	hover, pressed int     // entry under the mouse and entry the left button went down on, or -1
+	focus          int     // entry with the keyboard focus
+	keys           bool    // a key was pressed, so the focus shows
+	tracking       bool    // WM_MOUSELEAVE is requested
+	hint           string  // line shown at the bottom after a failed start
+	hintW          float32 // width of the hint text in dip
+	launching      bool    // a start runs
+	lost           bool    // the panel lost the focus while a start ran and has not got it back
 
 	panel, scrim uintptr
 	gfx          *graphics
@@ -76,6 +88,7 @@ type graphics struct {
 var (
 	titleFormat = d2d.Format{Family: "Segoe UI Variable Display", Size: 20, Weight: d2d.Semibold, Center: true, Middle: true, Ellipsis: true}
 	labelFormat = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Wrap: true, Ellipsis: true}
+	hintFormat  = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Middle: true, Ellipsis: true}
 )
 
 // New prepares the popup with the factories it shares with the tiles; host is the hidden window that gets the popup's messages.
@@ -90,12 +103,17 @@ func New(host, instance uintptr, factory *d2d.Factory, write *d2d.WriteFactory) 
 	if err := registerClasses(instance); err != nil {
 		return nil, err
 	}
-	p := &Popup{host: host, instance: instance, factory: factory, write: write, taskbarCreated: msg, icons: newIconCache(host)}
+	p := &Popup{host: host, instance: instance, factory: factory, write: write, taskbarCreated: msg, icons: newIconCache(host), launched: make(chan launchResult, 1)}
 	if p.titleFormat, err = write.NewFormat(titleFormat); err != nil {
 		return nil, err
 	}
 	if p.labelFormat, err = write.NewFormat(labelFormat); err != nil {
 		p.titleFormat.Release()
+		return nil, err
+	}
+	if p.hintFormat, err = write.NewFormat(hintFormat); err != nil {
+		p.titleFormat.Release()
+		p.labelFormat.Release()
 		return nil, err
 	}
 	current = p
@@ -148,13 +166,14 @@ func (p *Popup) Destroy() {
 	p.destroy()
 	p.titleFormat.Release()
 	p.labelFormat.Release()
-	p.titleFormat, p.labelFormat = nil, nil
+	p.hintFormat.Release()
+	p.titleFormat, p.labelFormat, p.hintFormat = nil, nil, nil
 	if current == p {
 		current = nil
 	}
 }
 
-// Handle reacts to the hidden window's messages: loaded icons, and explorer restarts and display, work area or theme changes, which close the popup at once; it reports whether the message was the popup's own and does nothing on a nil popup.
+// Handle reacts to the hidden window's messages: loaded icons, start results, and explorer restarts and display, work area or theme changes, which close the popup at once; it reports whether the message was the popup's own and does nothing on a nil popup.
 func (p *Popup) Handle(msg uint32, wParam, lParam uintptr) bool {
 	if p == nil {
 		return false
@@ -162,6 +181,9 @@ func (p *Popup) Handle(msg uint32, wParam, lParam uintptr) bool {
 	switch msg {
 	case wmIcons:
 		p.iconsLoaded()
+		return true
+	case wmLaunched:
+		p.launchDone()
 		return true
 	case p.taskbarCreated, win.WmDisplayChange:
 		p.destroy()
@@ -207,7 +229,8 @@ func (p *Popup) open(a Anchor) error {
 	var right bool
 	p.x, p.y, right = place(tile, p.work, pw, ph, px(tileGap, dpi))
 	p.ax, p.ay = anchor(tile, p.x, p.y, right, p.w, p.h, dpi)
-	p.scroll = 0
+	p.scroll, p.seq = 0, p.seq+1
+	p.hover, p.pressed, p.focus, p.keys, p.tracking, p.hint, p.lost = -1, -1, -1, false, false, "", false
 	p.iconSize = int(px(iconSize, dpi))
 	p.icons.prune(s, p.iconSize)
 	p.icons.want(s, p.iconSize)

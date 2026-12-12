@@ -10,6 +10,7 @@ import (
 var (
 	user32 = windows.NewLazySystemDLL("user32.dll")
 
+	procAllowSetForegroundWindow   = user32.NewProc("AllowSetForegroundWindow")
 	procBeginPaint                 = user32.NewProc("BeginPaint")
 	procCreateWindowExW            = user32.NewProc("CreateWindowExW")
 	procDefWindowProcW             = user32.NewProc("DefWindowProcW")
@@ -131,6 +132,14 @@ func UpdateWindow(hwnd uintptr) {
 // PostQuitMessage makes GetMessage return 0 with the given exit code.
 func PostQuitMessage(code int32) {
 	_, _, _ = procPostQuitMessage.Call(uintptr(code))
+}
+
+// AllowSetForegroundWindow lets any process bring a window to the front once; only the process that has the input may pass that right on.
+func AllowSetForegroundWindow() error {
+	if r, _, err := procAllowSetForegroundWindow.Call(asfwAny); r == 0 {
+		return err
+	}
+	return nil
 }
 
 // RegisterWindowMessage returns the session-wide id for a named message.
