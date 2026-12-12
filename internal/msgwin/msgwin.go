@@ -2,6 +2,9 @@
 package msgwin
 
 import (
+	"log"
+	"time"
+
 	"golang.org/x/sys/windows"
 
 	"nook/internal/win"
@@ -16,7 +19,14 @@ type Window struct {
 	Instance uintptr
 }
 
-var handler Handler
+// fallbackFrame is the wait between frames when dwm cannot be asked for the next one.
+const fallbackFrame = 16 * time.Millisecond
+
+var (
+	handler Handler
+	// frame draws one frame of a running animation and reports whether more follow.
+	frame func() bool
+)
 
 // New creates the hidden window; it is a normal top-level window, never shown, so it still gets broadcasts like TaskbarCreated.
 func New(class string, h Handler) (*Window, error) {
@@ -45,10 +55,34 @@ func (w *Window) Close() error {
 	return win.DestroyWindow(w.HWnd)
 }
 
-// Run pumps messages until the window is destroyed and returns the exit code.
+// Animate makes Run call f once per frame of the display until f returns false, handling all waiting messages between frames; a later call replaces f.
+func Animate(f func() bool) {
+	frame = f
+}
+
+// Run pumps messages until the window is destroyed and returns the exit code; while an animation runs it steps it once per display frame instead of waiting for messages.
 func Run() (int, error) {
 	var m win.Msg
 	for {
+		if frame != nil {
+			if !frame() {
+				frame = nil
+				continue
+			}
+			for win.PeekMessage(&m) {
+				if m.Message == win.WmQuit {
+					return int(m.WParam), nil
+				}
+				win.TranslateMessage(&m)
+				win.DispatchMessage(&m)
+			}
+			if err := win.DwmFlush(); err != nil {
+				// without the wait for dwm the frames would run as fast as the cpu allows.
+				log.Printf("animation: %v", err)
+				time.Sleep(fallbackFrame)
+			}
+			continue
+		}
 		r, err := win.GetMessage(&m)
 		if r == 0 {
 			return int(m.WParam), nil

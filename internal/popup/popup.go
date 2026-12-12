@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"nook/internal/d2d"
 	"nook/internal/stack"
@@ -42,19 +43,23 @@ type Popup struct {
 	taskbarCreated uint32
 	icons          *iconCache
 
-	a        Anchor
-	st       state
-	dark     bool
-	dpi      uint32
-	work     win.Rect // work area of the tile's monitor in pixels
-	g        grid
-	x, y     int32   // panel top left in pixels
-	w, h     float32 // panel size in dip
-	ax, ay   float32 // point the content zooms out of, in dip
-	e        float64 // how far open, 0 to 1
-	scroll   float32 // content offset in dip
-	names    []string
-	iconSize int // icon size in pixels
+	a         Anchor
+	st        state
+	animate   bool      // windows animations are on
+	animating bool      // the message loop steps the zoom
+	at        time.Time // when the zoom began
+	from      float64   // open level when closing began
+	dark      bool
+	dpi       uint32
+	work      win.Rect // work area of the tile's monitor in pixels
+	g         grid
+	x, y      int32   // panel top left in pixels
+	w, h      float32 // panel size in dip
+	ax, ay    float32 // point the content zooms out of, in dip
+	e         float64 // how far open, 0 to 1
+	scroll    float32 // content offset in dip
+	names     []string
+	iconSize  int // icon size in pixels
 
 	panel, scrim uintptr
 	gfx          *graphics
@@ -123,12 +128,16 @@ func (p *Popup) Open(a Anchor) {
 	}
 }
 
-// Close closes the popup; it does nothing on a nil or closed popup.
+// Close closes the popup, zooming out when windows animations are on; it does nothing on a nil or closed popup.
 func (p *Popup) Close() {
 	if p == nil || p.st == closed || p.st == closing {
 		return
 	}
-	p.destroy()
+	if !p.animate {
+		p.destroy()
+		return
+	}
+	p.start(closing)
 }
 
 // Destroy closes the popup at once and frees its fonts; it does nothing on a nil popup.
@@ -186,7 +195,7 @@ func (p *Popup) open(a Anchor) error {
 	if err != nil {
 		return err
 	}
-	p.a, p.dpi, p.work, p.dark = a, dpi, mi.Work, theme.IsDark()
+	p.a, p.dpi, p.work, p.dark, p.animate = a, dpi, mi.Work, theme.IsDark(), win.AnimationsEnabled()
 	p.names = make([]string, len(s.Items))
 	for i, it := range s.Items {
 		p.names[i] = strings.TrimSuffix(it.File, filepath.Ext(it.File))
@@ -212,7 +221,12 @@ func (p *Popup) open(a Anchor) error {
 	a.Lift(true)
 	win.ShowWindow(p.panel, win.SwShow)
 	win.SetForegroundWindow(p.panel)
-	p.st, p.e = open, 1
+	if !p.animate {
+		p.st, p.e = open, 1
+		return nil
+	}
+	p.e = 0
+	p.start(opening)
 	return nil
 }
 
@@ -284,5 +298,6 @@ func (p *Popup) destroy() {
 	if p.a != nil {
 		p.a.Lift(false)
 	}
+	// the message loop drops the zoom at its next frame, because step finds the popup closed.
 	p.a, p.st, p.e = nil, closed, 0
 }

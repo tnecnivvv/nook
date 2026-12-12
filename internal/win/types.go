@@ -10,6 +10,7 @@ const (
 
 	WmDestroy       = 0x0002
 	WmClose         = 0x0010
+	WmQuit          = 0x0012
 	WmSettingChange = 0x001A
 	WmContextMenu   = 0x007B
 	WmDisplayChange = 0x007E
@@ -182,6 +183,8 @@ const (
 	spiGetIconTitleLogFont = 0x001F
 
 	smtoAbortIfHung = 0x0002
+
+	pmRemove = 0x0001
 )
 
 // Rect is the win32 RECT.

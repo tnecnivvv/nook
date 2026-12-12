@@ -32,6 +32,7 @@ var (
 	procLoadCursorW                = user32.NewProc("LoadCursorW")
 	procMapWindowPoints            = user32.NewProc("MapWindowPoints")
 	procMonitorFromPoint           = user32.NewProc("MonitorFromPoint")
+	procPeekMessageW               = user32.NewProc("PeekMessageW")
 	procPostMessageW               = user32.NewProc("PostMessageW")
 	procPostQuitMessage            = user32.NewProc("PostQuitMessage")
 	procRegisterClassExW           = user32.NewProc("RegisterClassExW")
@@ -52,6 +53,7 @@ var (
 	procTranslateMessage           = user32.NewProc("TranslateMessage")
 	procUnhookWinEvent             = user32.NewProc("UnhookWinEvent")
 	procUpdateLayeredWindow        = user32.NewProc("UpdateLayeredWindow")
+	procUpdateWindow               = user32.NewProc("UpdateWindow")
 )
 
 // RegisterClassEx registers a window class and returns its atom.
@@ -113,6 +115,17 @@ func TranslateMessage(m *Msg) {
 // DispatchMessage hands a message to its window procedure.
 func DispatchMessage(m *Msg) {
 	_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(m)))
+}
+
+// PeekMessage takes the next waiting message out of the queue without waiting and reports whether there was one.
+func PeekMessage(m *Msg) bool {
+	r, _, _ := procPeekMessageW.Call(uintptr(unsafe.Pointer(m)), 0, 0, 0, pmRemove)
+	return r != 0
+}
+
+// UpdateWindow paints a window right away if it has anything to paint, instead of waiting for the message loop.
+func UpdateWindow(hwnd uintptr) {
+	_, _, _ = procUpdateWindow.Call(hwnd)
 }
 
 // PostQuitMessage makes GetMessage return 0 with the given exit code.
