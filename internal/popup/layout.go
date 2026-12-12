@@ -26,6 +26,8 @@ const (
 	tileGap     = 8 // between tile and panel
 	ringGap     = 3 // between an entry and its focus ring
 	ringWidth   = 2
+	hintW       = 92 // the pill that takes the place of a name after a failed start, wide enough for its text
+	hintH       = 20
 	edgeRoom    = ringGap + ringWidth // how far the focus ring reaches out of an entry, kept clear of the clip
 )
 
@@ -111,6 +113,13 @@ func (g grid) ring(i int) d2d.RectF {
 	return d2d.RectF{Left: l.Left - out, Top: p.Top - out, Right: l.Right + out, Bottom: l.Bottom + out}
 }
 
+// hint is the pill on the first name line of entry i in dip, without scrolling.
+func (g grid) hint(i int) d2d.RectF {
+	l := g.label(i)
+	x, y := (l.Left+l.Right)/2, l.Top+lineH/2
+	return d2d.RectF{Left: x - hintW/2, Top: y - hintH/2, Right: x + hintW/2, Bottom: y + hintH/2}
+}
+
 // title is the title zone in dip.
 func (g grid) title() d2d.RectF {
 	w, _ := g.size()
@@ -185,6 +194,12 @@ func move(i, n, cols, dx, dy int) int {
 		}
 	}
 	return i
+}
+
+// snap returns r with its edges on whole pixels at dpi when it is drawn scrolled by scroll.
+func snap(r d2d.RectF, scroll float32, dpi uint32) d2d.RectF {
+	to := func(v float32) float32 { return float32(px(v, dpi)) * 96 / float32(dpi) }
+	return d2d.RectF{Left: to(r.Left), Top: to(r.Top-scroll) + scroll, Right: to(r.Right), Bottom: to(r.Bottom-scroll) + scroll}
 }
 
 // px turns dip into pixels at dpi.

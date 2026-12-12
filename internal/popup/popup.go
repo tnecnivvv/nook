@@ -64,14 +64,13 @@ type Popup struct {
 	iconSize  int // icon size in pixels
 	seq       int // counts the openings, so a late start result finds out whether its popup is still open
 
-	hover, pressed int     // entry under the mouse and entry the left button went down on, or -1
-	focus          int     // entry with the keyboard focus
-	keys           bool    // a key was pressed, so the focus shows
-	tracking       bool    // WM_MOUSELEAVE is requested
-	hint           string  // line shown at the bottom after a failed start
-	hintW          float32 // width of the hint text in dip
-	launching      bool    // a start runs
-	lost           bool    // the panel lost the focus while a start ran and has not got it back
+	hover, pressed int  // entry under the mouse and entry the left button went down on, or -1
+	focus          int  // entry with the keyboard focus
+	keys           bool // a key was pressed, so the focus shows
+	tracking       bool // WM_MOUSELEAVE is requested
+	hint           int  // entry that says it could not be opened, or -1
+	launching      bool // a start runs
+	lost           bool // the panel lost the focus while a start ran and has not got it back
 
 	panel, scrim uintptr
 	gfx          *graphics
@@ -230,7 +229,7 @@ func (p *Popup) open(a Anchor) error {
 	p.x, p.y, right = place(tile, p.work, pw, ph, px(tileGap, dpi))
 	p.ax, p.ay = anchor(tile, p.x, p.y, right, p.w, p.h, dpi)
 	p.scroll, p.seq = 0, p.seq+1
-	p.hover, p.pressed, p.focus, p.keys, p.tracking, p.hint, p.lost = -1, -1, -1, false, false, "", false
+	p.hover, p.pressed, p.focus, p.keys, p.tracking, p.hint, p.lost = -1, -1, -1, false, false, -1, false
 	p.iconSize = int(px(iconSize, dpi))
 	p.icons.prune(s, p.iconSize)
 	p.icons.want(s, p.iconSize)

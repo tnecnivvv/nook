@@ -14,11 +14,11 @@ import (
 // wmLaunched tells the hidden window that a started shortcut has its result.
 const wmLaunched = win.WmApp + 3
 
-// launchResult is the outcome of starting entry i.
+// launchResult is the outcome of starting entry i of opening seq.
 type launchResult struct {
-	seq  int
-	name string
-	err  error
+	seq, i int
+	name   string
+	err    error
 }
 
 // launch starts entry i with its default action on a background thread, so a slow start never blocks the popup; the result comes back through wmLaunched.
@@ -39,7 +39,7 @@ func (p *Popup) launch(i int) {
 			err = win.ShellExecute(path)
 			com.Uninit()
 		}
-		p.launched <- launchResult{seq: seq, name: name, err: err}
+		p.launched <- launchResult{seq: seq, i: i, name: name, err: err}
 		if e := win.PostMessage(p.host, wmLaunched, 0, 0); e != nil {
 			log.Printf("popup launch: %v", e)
 		}
@@ -64,6 +64,6 @@ func (p *Popup) launchDone() {
 	case p.lost || mine && r.err == nil:
 		p.Close()
 	case mine && failed:
-		p.showHint(`Couldn't open "` + r.name + `".`)
+		p.showHint(r.i)
 	}
 }

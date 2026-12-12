@@ -7,15 +7,14 @@ import (
 	"nook/internal/win"
 )
 
-// look of the veil, the entries and the hint, in dip where it is a size.
+// look of the veil and the entries, in dip where it is a size.
 const (
 	scrimDim   = 0.30 // black over the desktop when the popup is fully open
 	hoverScale = 1.05
 	pressScale = 0.95
 	ringRadius = 18
-	hintH      = 28
-	hintPadX   = 14
-	hintBottom = 12 // between the hint and the bottom edge of the panel
+	hintText   = "Couldn't open"
+	hintLift   = 0.8 // how far the capitals of the hint sit below the middle of their line
 )
 
 // palette holds the colors of one theme.
@@ -46,8 +45,8 @@ var (
 		edge:        d2d.ColorF{R: 1, G: 1, B: 1, A: 0.18},
 		press:       d2d.ColorF{A: 0.08},
 		ring:        d2d.ColorF{R: 1, G: 1, B: 1, A: 0.70},
-		hint:        d2d.ColorF{R: 1, G: 1, B: 1, A: 0.85},
-		hintText:    d2d.ColorF{A: 1},
+		hint:        d2d.ColorF{A: 0.50},
+		hintText:    d2d.ColorF{R: 1, G: 1, B: 1, A: 1},
 	}
 )
 
@@ -80,7 +79,7 @@ func (p *Popup) paintScrim() {
 	}
 }
 
-// paintPanel draws the tint, the title, the entries and the hint, zoomed and faded by how far the popup is open.
+// paintPanel draws the tint, the title and the entries, zoomed and faded by how far the popup is open.
 func (p *Popup) paintPanel() {
 	var ps win.PaintStruct
 	win.BeginPaint(p.panel, &ps)
@@ -104,9 +103,6 @@ func (p *Popup) paintPanel() {
 	}
 	t.PopClip()
 	t.SetTransform(1, 0, 0)
-	if e := p.drawHint(pal); err == nil {
-		err = e
-	}
 	if e := t.EndDraw(); err == nil {
 		err = e
 	}
@@ -124,7 +120,7 @@ func (p *Popup) drawTitle(pal palette, alpha float32) error {
 	return p.gfx.panel.DrawText(name, p.titleFormat, p.g.title(), fade(c, alpha))
 }
 
-// drawEntry draws the plate, the icon, the name and the focus ring of entry i, skipping entries scrolled out of sight; a hovered plate grows and a pressed one shrinks and darkens.
+// drawEntry draws the plate, the icon, the name and the focus ring of entry i, skipping entries scrolled out of sight; a hovered plate grows and a pressed one shrinks and darkens, and the hint takes the place of the name after a failed start.
 func (p *Popup) drawEntry(i int, v view, pal palette, alpha float32) error {
 	t := p.gfx.panel
 	pl, lb := p.g.plate(i), p.g.label(i)
@@ -155,17 +151,12 @@ func (p *Popup) drawEntry(i int, v view, pal palette, alpha float32) error {
 	if p.keys && p.focus == i {
 		t.DrawRoundedRect(p.g.ring(i), ringRadius, ringWidth, fade(pal.ring, alpha))
 	}
-	return t.DrawText(p.names[i], p.labelFormat, lb, fade(pal.text, alpha))
-}
-
-// drawHint draws the hint as a pill at the bottom of the panel, as wide as its text.
-func (p *Popup) drawHint(pal palette) error {
-	if p.hint == "" {
-		return nil
+	if p.hint == i {
+		r := snap(p.g.hint(i), p.scroll, p.dpi)
+		t.FillRoundedRect(r, hintH/2, fade(pal.hint, alpha))
+		// directwrite centers the whole line, which puts the letters below the middle.
+		r.Top, r.Bottom = r.Top-hintLift, r.Bottom-hintLift
+		return t.DrawText(hintText, p.hintFormat, r, fade(pal.hintText, alpha))
 	}
-	t := p.gfx.panel
-	w := p.hintW + 2*hintPadX
-	r := d2d.RectF{Left: (p.w - w) / 2, Top: p.h - hintBottom - hintH, Right: (p.w + w) / 2, Bottom: p.h - hintBottom}
-	t.FillRoundedRect(r, hintH/2, pal.hint)
-	return t.DrawText(p.hint, p.hintFormat, r, pal.hintText)
+	return t.DrawText(p.names[i], p.labelFormat, lb, fade(pal.text, alpha))
 }

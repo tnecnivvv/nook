@@ -107,20 +107,9 @@ func (p *Popup) deactivated() {
 	p.Close()
 }
 
-// showHint shows a line at the bottom of the panel for a few seconds.
-func (p *Popup) showHint(text string) {
-	l, err := p.write.NewTextLayout(text, p.hintFormat, p.w-2*padX-2*hintPadX, hintH)
-	if err != nil {
-		log.Printf("popup hint: %v", err)
-		return
-	}
-	m, err := l.Metrics()
-	l.Release()
-	if err != nil {
-		log.Printf("popup hint: %v", err)
-		return
-	}
-	p.hint, p.hintW = text, m.Width
+// showHint says under entry i for a few seconds that it could not be opened.
+func (p *Popup) showHint(i int) {
+	p.hint = i
 	if err := win.SetTimer(p.panel, hintTimer, hintMs); err != nil {
 		log.Printf("popup hint timer: %v", err)
 	}
@@ -128,10 +117,10 @@ func (p *Popup) showHint(text string) {
 }
 
 func (p *Popup) hideHint() {
-	if p.hint == "" {
+	if p.hint < 0 {
 		return
 	}
-	p.hint = ""
+	p.hint = -1
 	win.KillTimer(p.panel, hintTimer)
 	win.InvalidateRect(p.panel)
 }

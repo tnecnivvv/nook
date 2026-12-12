@@ -1,6 +1,7 @@
 package popup
 
 import (
+	"math"
 	"testing"
 
 	"nook/internal/win"
@@ -75,6 +76,40 @@ func TestRing(t *testing.T) {
 		}
 		if c := g.clip(); r.Top-ringWidth/2 < c.Top || r.Bottom+ringWidth/2 > c.Bottom {
 			t.Errorf("ring(%d) of %d with %d lines is cut: %v to %v in %v to %v", tt.i, tt.n, tt.lines, r.Top, r.Bottom, c.Top, c.Bottom)
+		}
+	}
+}
+
+func TestHint(t *testing.T) {
+	g := newGrid(11)
+	g.lines = 1
+	if r := g.hint(8); r.Left != 24 || r.Top != 376 || r.Right != 116 || r.Bottom != 396 {
+		t.Errorf("hint(8) = %+v", r)
+	}
+	if r, c := g.hint(8), g.clip(); r.Bottom > c.Bottom {
+		t.Errorf("hint in the last row ends at %v, below %v", r.Bottom, c.Bottom)
+	}
+}
+
+func TestSnap(t *testing.T) {
+	g := newGrid(20)
+	tests := []struct {
+		i           int
+		scroll      float32
+		dpi         uint32
+		top, bottom float32
+	}{
+		{i: 0, dpi: 120, top: 165, bottom: 190},
+		{i: 4, dpi: 120, top: 318, bottom: 343},
+		{i: 4, scroll: 61, dpi: 120, top: 241, bottom: 266},
+		{i: 4, dpi: 96, top: 254, bottom: 274},
+		{i: 4, dpi: 168, top: 445, bottom: 480},
+	}
+	for _, tt := range tests {
+		r := snap(g.hint(tt.i), tt.scroll, tt.dpi)
+		s := float32(tt.dpi) / 96
+		if top, bottom := (r.Top-tt.scroll)*s, (r.Bottom-tt.scroll)*s; math.Abs(float64(top-tt.top)) > 0.001 || math.Abs(float64(bottom-tt.bottom)) > 0.001 {
+			t.Errorf("hint(%d) scrolled by %v at %d dpi = %v to %v px, want %v to %v", tt.i, tt.scroll, tt.dpi, top, bottom, tt.top, tt.bottom)
 		}
 	}
 }
