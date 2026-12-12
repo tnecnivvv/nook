@@ -32,6 +32,38 @@ func (t *Target) NewBitmap(w, h int, pix []byte) (*Bitmap, error) {
 	return &Bitmap{o: o, W: w, H: h}, nil
 }
 
+// Picture runs draw on an empty target of the same size as t and returns the result as a bitmap for t.
+func (t *Target) Picture(draw func(t *Target) error) (*Bitmap, error) {
+	var o *com.Object
+	// without a size and a format it takes those of t, and the brushes and bitmaps of t work on it too.
+	hr, _, _ := syscall.SyscallN(t.o.Vtbl[targetCreateCompatibleTarget], uintptr(unsafe.Pointer(t.o)), 0, 0, 0, 0, uintptr(unsafe.Pointer(&o)))
+	if err := com.Check("CreateCompatibleRenderTarget", hr); err != nil {
+		return nil, err
+	}
+	pt, err := newTarget(o)
+	if err != nil {
+		return nil, err
+	}
+	defer pt.Release()
+	pt.BeginDraw()
+	pt.Clear(ColorF{})
+	err = draw(pt)
+	if e := pt.EndDraw(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return nil, err
+	}
+	var b *com.Object
+	hr, _, _ = syscall.SyscallN(o.Vtbl[bitmapTargetGetBitmap], uintptr(unsafe.Pointer(o)), uintptr(unsafe.Pointer(&b)))
+	if err := com.Check("GetBitmap", hr); err != nil {
+		return nil, err
+	}
+	var s sizeU
+	_, _, _ = syscall.SyscallN(b.Vtbl[bitmapGetPixelSize], uintptr(unsafe.Pointer(b)), uintptr(unsafe.Pointer(&s)))
+	return &Bitmap{o: b, W: int(s.Width), H: int(s.Height)}, nil
+}
+
 // Release frees the bitmap.
 func (b *Bitmap) Release() {
 	if b != nil {

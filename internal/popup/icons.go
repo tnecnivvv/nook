@@ -85,7 +85,7 @@ func (p *Popup) iconsLoaded() {
 				p.makeBitmap(i)
 			}
 		}
-		win.InvalidateRect(p.panel)
+		p.changed()
 	}
 }
 

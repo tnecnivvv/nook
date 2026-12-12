@@ -72,7 +72,15 @@ func (p *Popup) dim() {
 	}
 }
 
-// paintPanel draws the tint, the title, the entries and the scroll bar, zoomed and faded by how far the popup is open.
+// changed draws the panel again after its content changed, with a new picture when it zooms.
+func (p *Popup) changed() {
+	if p.gfx != nil {
+		p.gfx.dropPicture()
+	}
+	win.InvalidateRect(p.panel)
+}
+
+// paintPanel draws the tint and the content, zoomed and faded by how far the popup is open.
 func (p *Popup) paintPanel() {
 	var ps win.PaintStruct
 	win.BeginPaint(p.panel, &ps)
@@ -84,19 +92,17 @@ func (p *Popup) paintPanel() {
 	t := p.gfx.panel
 	alpha := float32(p.e)
 	v := zoomView(p.e, p.ax, p.ay)
+	pic := p.zoomPicture(pal)
 	t.BeginDraw()
 	t.Clear(pal.tint)
-	t.SetTransform(v.s, v.x, v.y)
-	err := p.drawTitle(pal, alpha)
-	t.PushClip(p.g.clip())
-	for i := range p.names {
-		if e := p.drawEntry(i, v, pal, alpha); err == nil {
-			err = e
-		}
+	var err error
+	if pic != nil {
+		s := float32(p.dpi) / 96
+		t.SetTransform(v.s, v.x, v.y)
+		t.DrawBitmap(pic, d2d.RectF{Right: float32(pic.W) / s, Bottom: float32(pic.H) / s}, alpha)
+	} else {
+		err = p.drawContent(t, v, pal, alpha)
 	}
-	t.PopClip()
-	t.SetTransform(v.s, v.x, v.y)
-	p.drawBar(pal, alpha)
 	t.SetTransform(1, 0, 0)
 	if e := t.EndDraw(); err == nil {
 		err = e
@@ -106,17 +112,52 @@ func (p *Popup) paintPanel() {
 	}
 }
 
+// zoomPicture returns the picture of the content while the popup zooms and draws it first if there is none; nil means the content has to be drawn itself.
+func (p *Popup) zoomPicture(pal palette) *d2d.Bitmap {
+	g := p.gfx
+	if p.st != opening && p.st != closing || g.noPicture {
+		return nil
+	}
+	if g.picture == nil {
+		var err error
+		g.picture, err = g.panel.Picture(func(t *d2d.Target) error {
+			return p.drawContent(t, view{s: 1}, pal, 1)
+		})
+		if err != nil {
+			log.Printf("popup picture: %v", err)
+			g.noPicture = true
+		}
+	}
+	return g.picture
+}
+
+// drawContent draws the title, the entries and the scroll bar into t.
+func (p *Popup) drawContent(t *d2d.Target, v view, pal palette, alpha float32) error {
+	t.SetTransform(v.s, v.x, v.y)
+	err := p.drawTitle(t, pal, alpha)
+	t.PushClip(p.g.clip())
+	for i := range p.names {
+		if e := p.drawEntry(t, i, v, pal, alpha); err == nil {
+			err = e
+		}
+	}
+	t.PopClip()
+	t.SetTransform(v.s, v.x, v.y)
+	p.drawBar(t, pal, alpha)
+	return err
+}
+
 // drawTitle draws the stack's name, or a dimmed placeholder for a stack without one.
-func (p *Popup) drawTitle(pal palette, alpha float32) error {
+func (p *Popup) drawTitle(t *d2d.Target, pal palette, alpha float32) error {
 	name, c := p.a.Stack().Name, pal.text
 	if name == "" {
 		name, c = "Untitled", fade(c, 0.5)
 	}
-	return p.gfx.panel.DrawText(name, p.titleFormat, p.g.title(), fade(c, alpha))
+	return t.DrawText(name, p.titleFormat, p.g.title(), fade(c, alpha))
 }
 
 // drawBar draws the thumb of the scroll bar while it shows, wide while the mouse is over the bar or holds the thumb.
-func (p *Popup) drawBar(pal palette, alpha float32) {
+func (p *Popup) drawBar(t *d2d.Target, pal palette, alpha float32) {
 	if !p.barOn {
 		return
 	}
@@ -125,12 +166,11 @@ func (p *Popup) drawBar(pal palette, alpha float32) {
 		return
 	}
 	r := snap(thumb, 0, p.dpi)
-	p.gfx.panel.FillRoundedRect(r, (r.Right-r.Left)/2, fade(pal.bar, alpha))
+	t.FillRoundedRect(r, (r.Right-r.Left)/2, fade(pal.bar, alpha))
 }
 
 // drawEntry draws the plate, the icon, the name and the focus ring of entry i, skipping entries scrolled out of sight; a hovered plate grows and a pressed one shrinks and darkens, and the hint takes the place of the name after a failed start.
-func (p *Popup) drawEntry(i int, v view, pal palette, alpha float32) error {
-	t := p.gfx.panel
+func (p *Popup) drawEntry(t *d2d.Target, i int, v view, pal palette, alpha float32) error {
 	pl, lb := p.g.plate(i), p.g.label(i)
 	c := p.g.clip()
 	// scrolled by whole pixels, so icons and names look the same at every offset.

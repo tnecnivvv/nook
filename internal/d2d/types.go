@@ -100,6 +100,7 @@ const (
 	targetCreateSolidColorBrush        = 8
 	targetCreateGradientStopCollection = 9
 	targetCreateLinearGradientBrush    = 10
+	targetCreateCompatibleTarget       = 12
 	targetFillRectangle                = 17
 	targetDrawRoundedRectangle         = 18
 	targetFillRoundedRectangle         = 19
@@ -113,8 +114,11 @@ const (
 	targetClear                        = 47
 	targetBeginDraw                    = 48
 	targetEndDraw                      = 49
+	bitmapTargetGetBitmap              = 57
 	dcTargetBindDC                     = 57
 	hwndTargetResize                   = 58
+
+	bitmapGetPixelSize = 5
 
 	brushSetOpacity     = 4
 	brushSetColor       = 8

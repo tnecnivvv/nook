@@ -51,7 +51,7 @@ func (p *Popup) mouseMove(lParam uintptr) {
 			p.hover = hover
 			p.hoverChanged()
 		}
-		win.InvalidateRect(p.panel)
+		p.changed()
 	}
 }
 
@@ -61,7 +61,7 @@ func (p *Popup) mouseLeave() {
 	if !p.dragging {
 		p.barOn, p.barWide = false, false
 	}
-	win.InvalidateRect(p.panel)
+	p.changed()
 }
 
 // mouseDown grabs the thumb of the scroll bar or presses an entry; a click on the track beside the thumb does nothing.
@@ -75,7 +75,7 @@ func (p *Popup) mouseDown(lParam uintptr) {
 			p.grab(y)
 		}
 	}
-	win.InvalidateRect(p.panel)
+	p.changed()
 }
 
 // grab begins dragging the thumb of the scroll bar when y is on it.
@@ -96,7 +96,7 @@ func (p *Popup) mouseUp(lParam uintptr) {
 	}
 	i := p.pressed
 	p.pressed = -1
-	win.InvalidateRect(p.panel)
+	p.changed()
 	if i >= 0 && p.st == open && p.hit(lParam) == i {
 		p.launch(i)
 	}
@@ -142,7 +142,7 @@ func (p *Popup) showBar() {
 	if err := win.SetTimer(p.panel, barTimer, barMs); err != nil {
 		log.Printf("popup bar timer: %v", err)
 	}
-	win.InvalidateRect(p.panel)
+	p.changed()
 }
 
 // key handles a key press in the panel: Esc closes, the arrows move the focus and Enter starts the focused entry.
@@ -174,7 +174,7 @@ func (p *Popup) moveFocus(dx, dy int) {
 		p.focus = move(p.focus, p.g.n, p.g.cols, dx, dy)
 	}
 	p.setScroll(reveal(p.g, p.scroll, p.focus))
-	win.InvalidateRect(p.panel)
+	p.changed()
 }
 
 // deactivated closes the popup when another window comes to the front, except while a start runs: the started program takes the front on purpose.
@@ -192,7 +192,7 @@ func (p *Popup) showHint(i int) {
 	if err := win.SetTimer(p.panel, hintTimer, hintMs); err != nil {
 		log.Printf("popup hint timer: %v", err)
 	}
-	win.InvalidateRect(p.panel)
+	p.changed()
 }
 
 func (p *Popup) hideHint() {
@@ -201,7 +201,7 @@ func (p *Popup) hideHint() {
 	}
 	p.hint = -1
 	win.KillTimer(p.panel, hintTimer)
-	win.InvalidateRect(p.panel)
+	p.changed()
 }
 
 func (p *Popup) timer(id uintptr) {
@@ -212,7 +212,7 @@ func (p *Popup) timer(id uintptr) {
 		win.KillTimer(p.panel, barTimer)
 		if !p.tracking && !p.dragging {
 			p.barOn = false
-			win.InvalidateRect(p.panel)
+			p.changed()
 		}
 	case tipTimer:
 		win.KillTimer(p.panel, tipTimer)

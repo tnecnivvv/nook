@@ -91,6 +91,15 @@ type graphics struct {
 	panel *d2d.Target
 	plate *d2d.Gradient
 	icons []*d2d.Bitmap
+
+	picture   *d2d.Bitmap // the whole content at full size while the popup zooms, or nil until the next frame draws it
+	noPicture bool        // making the picture failed, so every frame draws the content itself
+}
+
+// dropPicture frees the picture of the content.
+func (g *graphics) dropPicture() {
+	g.picture.Release()
+	g.picture = nil
 }
 
 // fonts of the panel and the tooltip.
@@ -329,6 +338,7 @@ func (p *Popup) destroy() {
 		for _, b := range p.gfx.icons {
 			b.Release()
 		}
+		p.gfx.dropPicture()
 		p.gfx.plate.Release()
 		p.gfx.panel.Release()
 		p.gfx = nil
