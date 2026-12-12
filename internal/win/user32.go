@@ -21,9 +21,11 @@ var (
 	procEnumDisplayMonitors        = user32.NewProc("EnumDisplayMonitors")
 	procFindWindowExW              = user32.NewProc("FindWindowExW")
 	procFindWindowW                = user32.NewProc("FindWindowW")
+	procGetCaretBlinkTime          = user32.NewProc("GetCaretBlinkTime")
 	procGetCursorPos               = user32.NewProc("GetCursorPos")
 	procGetDoubleClickTime         = user32.NewProc("GetDoubleClickTime")
 	procGetDpiForWindow            = user32.NewProc("GetDpiForWindow")
+	procGetKeyState                = user32.NewProc("GetKeyState")
 	procGetMessageW                = user32.NewProc("GetMessageW")
 	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
 	procGetSystemMetricsForDpi     = user32.NewProc("GetSystemMetricsForDpi")
@@ -199,6 +201,18 @@ func SetTimer(hwnd, id uintptr, ms uint32) error {
 func GetDoubleClickTime() uint32 {
 	r, _, _ := procGetDoubleClickTime.Call()
 	return uint32(r)
+}
+
+// GetCaretBlinkTime returns the time in milliseconds a text caret stays on or off while it blinks, or the highest uint32 when blinking is turned off.
+func GetCaretBlinkTime() uint32 {
+	r, _, _ := procGetCaretBlinkTime.Call()
+	return uint32(r)
+}
+
+// KeyDown reports whether a key was held down when the message being handled was sent.
+func KeyDown(vk int) bool {
+	r, _, _ := procGetKeyState.Call(uintptr(vk))
+	return int16(r) < 0
 }
 
 // KillTimer stops a timer started with SetTimer.

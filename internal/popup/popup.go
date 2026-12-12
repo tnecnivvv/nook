@@ -42,6 +42,7 @@ type Popup struct {
 	labelFormat    *d2d.TextFormat
 	hintFormat     *d2d.TextFormat
 	tipFormat      *d2d.TextFormat
+	editFormat     *d2d.TextFormat
 	taskbarCreated uint32
 	icons          *iconCache
 	launched       chan launchResult
@@ -83,6 +84,7 @@ type Popup struct {
 
 	panel, scrim uintptr
 	tip          *tooltip // nil while none shows
+	ed           *editor  // the title while it is renamed, else nil
 	gfx          *graphics
 }
 
@@ -100,6 +102,7 @@ var (
 	labelFormat = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Wrap: true, Ellipsis: true}
 	hintFormat  = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Middle: true, Ellipsis: true}
 	tipFormat   = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Wrap: true}
+	editFormat  = d2d.Format{Family: "Segoe UI Variable Display", Size: 20, Weight: d2d.Semibold, Middle: true}
 )
 
 // New prepares the popup with the factories it shares with the tiles; host is the hidden window that gets the popup's messages.
@@ -133,6 +136,13 @@ func New(host, instance uintptr, factory *d2d.Factory, write *d2d.WriteFactory) 
 		p.hintFormat.Release()
 		return nil, err
 	}
+	if p.editFormat, err = write.NewFormat(editFormat); err != nil {
+		p.titleFormat.Release()
+		p.labelFormat.Release()
+		p.hintFormat.Release()
+		p.tipFormat.Release()
+		return nil, err
+	}
 	current = p
 	return p, nil
 }
@@ -163,11 +173,12 @@ func (p *Popup) Open(a Anchor) {
 	}
 }
 
-// Close closes the popup, zooming out when windows animations are on; it does nothing on a nil or closed popup.
+// Close closes the popup, zooming out when windows animations are on, and keeps a title that is being renamed; it does nothing on a nil or closed popup.
 func (p *Popup) Close() {
 	if p == nil || p.st == closed || p.st == closing {
 		return
 	}
+	p.finishEdit(true)
 	p.hideTip()
 	if !p.animate {
 		p.destroy()
@@ -186,7 +197,8 @@ func (p *Popup) Destroy() {
 	p.labelFormat.Release()
 	p.hintFormat.Release()
 	p.tipFormat.Release()
-	p.titleFormat, p.labelFormat, p.hintFormat, p.tipFormat = nil, nil, nil, nil
+	p.editFormat.Release()
+	p.titleFormat, p.labelFormat, p.hintFormat, p.tipFormat, p.editFormat = nil, nil, nil, nil, nil
 	if current == p {
 		current = nil
 	}
@@ -326,8 +338,9 @@ func (p *Popup) newGraphics(pw, ph int32) error {
 	return nil
 }
 
-// destroy closes the popup at once: frees the graphics, destroys the windows and puts the tile back.
+// destroy closes the popup at once: keeps a title that is being renamed, frees the graphics, destroys the windows and puts the tile back.
 func (p *Popup) destroy() {
+	p.finishEdit(true)
 	p.hideTip()
 	if p.gfx != nil {
 		for _, b := range p.gfx.icons {

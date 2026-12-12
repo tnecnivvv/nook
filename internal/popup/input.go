@@ -9,11 +9,12 @@ import (
 
 // timers on the panel.
 const (
-	hintTimer = 1
-	hintMs    = 4000
-	barTimer  = 2
-	barMs     = 1000 // how long the scroll bar stays after the last scroll while the mouse is outside
-	tipTimer  = 3
+	hintTimer  = 1
+	hintMs     = 4000
+	barTimer   = 2
+	barMs      = 1000 // how long the scroll bar stays after the last scroll while the mouse is outside
+	tipTimer   = 3
+	caretTimer = 4
 )
 
 // point turns a client point in pixels, packed in lParam, into dip.
@@ -64,14 +65,25 @@ func (p *Popup) mouseLeave() {
 	win.InvalidateRect(p.panel)
 }
 
-// mouseDown grabs the thumb of the scroll bar or presses an entry; a click on the track beside the thumb does nothing.
+// mouseDown places the caret in the title field, starts renaming on the title, grabs the thumb of the scroll bar or presses an entry; a click outside the field keeps the new title first, and one on the track beside the thumb does nothing.
 func (p *Popup) mouseDown(lParam uintptr) {
 	p.hideHint()
 	p.hideTip()
 	p.pressed = -1
+	x, y := p.point(lParam)
+	if p.ed != nil {
+		if inside(p.fieldRect(), x, y) {
+			p.editClick(x, y)
+			return
+		}
+		p.finishEdit(true)
+	} else if inside(p.g.title(), x, y) {
+		p.startEdit()
+		return
+	}
 	if p.st == open {
 		p.pressed = p.hit(lParam)
-		if x, y := p.point(lParam); onBar(p.g, x, y) {
+		if onBar(p.g, x, y) {
 			p.grab(y)
 		}
 	}
@@ -145,8 +157,12 @@ func (p *Popup) showBar() {
 	win.InvalidateRect(p.panel)
 }
 
-// key handles a key press in the panel: Esc closes, the arrows move the focus and Enter starts the focused entry.
+// key handles a key press in the panel: while renaming it goes to the title field, else Esc closes, the arrows move the focus, Enter starts the focused entry and F2 renames.
 func (p *Popup) key(vk uintptr) {
+	if p.ed != nil {
+		p.editKey(vk)
+		return
+	}
 	switch vk {
 	case win.VkEscape:
 		p.Close()
@@ -163,6 +179,8 @@ func (p *Popup) key(vk uintptr) {
 		if p.keys && p.focus >= 0 && p.st == open {
 			p.launch(p.focus)
 		}
+	case win.VkF2:
+		p.startEdit()
 	}
 }
 
@@ -217,5 +235,7 @@ func (p *Popup) timer(id uintptr) {
 	case tipTimer:
 		win.KillTimer(p.panel, tipTimer)
 		p.showTip()
+	case caretTimer:
+		p.blink()
 	}
 }

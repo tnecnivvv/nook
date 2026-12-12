@@ -94,6 +94,7 @@ const (
 	WmPaint       = 0x000F
 	WmEraseBkgnd  = 0x0014
 	WmKeyDown     = 0x0100
+	WmChar        = 0x0102
 	WmTimer       = 0x0113
 	WmMouseMove   = 0x0200
 	WmLButtonDown = 0x0201
@@ -105,13 +106,20 @@ const (
 
 	WaInactive = 0
 
-	VkReturn = 0x0D
-	VkEscape = 0x1B
-	VkSpace  = 0x20
-	VkLeft   = 0x25
-	VkUp     = 0x26
-	VkRight  = 0x27
-	VkDown   = 0x28
+	VkBack    = 0x08
+	VkReturn  = 0x0D
+	VkShift   = 0x10
+	VkControl = 0x11
+	VkEscape  = 0x1B
+	VkSpace   = 0x20
+	VkEnd     = 0x23
+	VkHome    = 0x24
+	VkLeft    = 0x25
+	VkUp      = 0x26
+	VkRight   = 0x27
+	VkDown    = 0x28
+	VkDelete  = 0x2E
+	VkF2      = 0x71
 
 	SwShow = 5
 

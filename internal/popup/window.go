@@ -120,6 +120,9 @@ func panelWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case win.WmKeyDown:
 		p.key(wParam)
 		return 0
+	case win.WmChar:
+		p.editChar(uint16(wParam))
+		return 0
 	case win.WmMouseMove:
 		p.mouseMove(lParam)
 		return 0

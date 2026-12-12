@@ -22,6 +22,7 @@ type palette struct {
 	tint, text                  d2d.ColorF
 	plateTop, plateBottom, edge d2d.ColorF
 	press, ring, bar            d2d.ColorF
+	field, selection            d2d.ColorF
 	hint, hintText              d2d.ColorF
 }
 
@@ -35,6 +36,8 @@ var (
 		press:       d2d.ColorF{A: 0.08},
 		ring:        d2d.ColorF{A: 0.60},
 		bar:         d2d.ColorF{A: 0.35},
+		field:       d2d.ColorF{A: 0.06},
+		selection:   d2d.ColorF{A: 0.14},
 		hint:        d2d.ColorF{A: 0.70},
 		hintText:    d2d.ColorF{R: 1, G: 1, B: 1, A: 1},
 	}
@@ -47,6 +50,8 @@ var (
 		press:       d2d.ColorF{A: 0.08},
 		ring:        d2d.ColorF{R: 1, G: 1, B: 1, A: 0.70},
 		bar:         d2d.ColorF{R: 1, G: 1, B: 1, A: 0.35},
+		field:       d2d.ColorF{R: 1, G: 1, B: 1, A: 0.08},
+		selection:   d2d.ColorF{R: 1, G: 1, B: 1, A: 0.22},
 		hint:        d2d.ColorF{A: 0.50},
 		hintText:    d2d.ColorF{R: 1, G: 1, B: 1, A: 1},
 	}
@@ -125,8 +130,12 @@ func (p *Popup) live(i int) bool {
 	return p.hover == i && (p.pressed < 0 || p.pressed == i) || p.keys && p.focus == i || p.hint == i
 }
 
-// drawTitle draws the stack's name, or a dimmed placeholder for a stack without one.
+// drawTitle draws the stack's name, a dimmed placeholder for a stack without one, or the field while it is renamed.
 func (p *Popup) drawTitle(pal palette, alpha float32) error {
+	if p.ed != nil {
+		p.drawField(pal)
+		return nil
+	}
 	name, c := p.a.Stack().Name, pal.text
 	if name == "" {
 		name, c = "Untitled", fade(c, 0.5)
