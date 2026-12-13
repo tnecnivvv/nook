@@ -208,6 +208,11 @@ const (
 	slrNoUI     = 0x0001
 	slrNoUpdate = 0x0008
 
+	fofSilent           = 0x00000004
+	fofNoConfirmation   = 0x00000010
+	fofNoErrorUI        = 0x00000400
+	fofxRecycleOnDelete = 0x00080000
+
 	sFalse = 1
 )
 
