@@ -18,47 +18,76 @@ const (
 	blockSize       = 4096
 )
 
-// imageCenters asks explorer's icon list for the image rectangle of every icon and returns the image centers in screen pixels; the list writes its answers into memory inside explorer, so a block is reserved there for this one read.
+// iconList reads image rectangles from explorer's icon list; the list writes its answers into a block of memory inside explorer, which close frees.
 // Note: virus scanners can report the write into explorer's memory as suspicious and block it, then Read falls back to the reported positions.
-// Note: a hanging explorer ends the whole read at the first timeout, not one second per icon.
-func imageCenters(list uintptr) ([]win.Point, error) {
+type iconList struct {
+	hwnd    uintptr
+	process windows.Handle
+	block   uintptr
+}
+
+func openList(hwnd uintptr) (*iconList, error) {
 	var pid uint32
-	if _, err := windows.GetWindowThreadProcessId(windows.HWND(list), &pid); err != nil {
+	if _, err := windows.GetWindowThreadProcessId(windows.HWND(hwnd), &pid); err != nil {
 		return nil, err
 	}
 	process, err := windows.OpenProcess(windows.PROCESS_VM_OPERATION|windows.PROCESS_VM_READ|windows.PROCESS_VM_WRITE, false, pid)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = windows.CloseHandle(process) }()
 	block, err := win.VirtualAllocEx(process, blockSize)
+	if err != nil {
+		_ = windows.CloseHandle(process)
+		return nil, err
+	}
+	return &iconList{hwnd: hwnd, process: process, block: block}, nil
+}
+
+func (l *iconList) close() {
+	_ = win.VirtualFreeEx(l.process, l.block)
+	_ = windows.CloseHandle(l.process)
+}
+
+// imageCenter returns the center of the image of icon i in screen pixels.
+func (l *iconList) imageCenter(i uintptr) (win.Point, error) {
+	// the list reads which rectangle to give from left.
+	r := win.Rect{Left: lvirIcon}
+	if err := windows.WriteProcessMemory(l.process, l.block, (*byte)(unsafe.Pointer(&r)), unsafe.Sizeof(r), nil); err != nil {
+		return win.Point{}, err
+	}
+	ok, err := win.SendMessageTimeout(l.hwnd, lvmGetItemRect, i, l.block, sendTimeoutMs)
+	if err != nil {
+		return win.Point{}, fmt.Errorf("LVM_GETITEMRECT: %w", err)
+	}
+	if ok == 0 {
+		return win.Point{}, fmt.Errorf("LVM_GETITEMRECT failed for icon %d", i)
+	}
+	if err := windows.ReadProcessMemory(l.process, l.block, (*byte)(unsafe.Pointer(&r)), unsafe.Sizeof(r), nil); err != nil {
+		return win.Point{}, err
+	}
+	win.MapWindowRect(l.hwnd, 0, &r)
+	return center(r), nil
+}
+
+// imageCenters returns the image center of every icon in screen pixels.
+// Note: a hanging explorer ends the whole read at the first timeout, not one second per icon.
+func imageCenters(list uintptr) ([]win.Point, error) {
+	l, err := openList(list)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = win.VirtualFreeEx(process, block) }()
+	defer l.close()
 	n, err := win.SendMessageTimeout(list, lvmGetItemCount, 0, 0, sendTimeoutMs)
 	if err != nil {
 		return nil, fmt.Errorf("LVM_GETITEMCOUNT: %w", err)
 	}
 	pts := make([]win.Point, 0, n)
 	for i := range n {
-		// the list reads which rectangle to give from left.
-		r := win.Rect{Left: lvirIcon}
-		if err := windows.WriteProcessMemory(process, block, (*byte)(unsafe.Pointer(&r)), unsafe.Sizeof(r), nil); err != nil {
-			return nil, err
-		}
-		ok, err := win.SendMessageTimeout(list, lvmGetItemRect, i, block, sendTimeoutMs)
+		c, err := l.imageCenter(i)
 		if err != nil {
-			return nil, fmt.Errorf("LVM_GETITEMRECT: %w", err)
-		}
-		if ok == 0 {
-			return nil, fmt.Errorf("LVM_GETITEMRECT failed for icon %d", i)
-		}
-		if err := windows.ReadProcessMemory(process, block, (*byte)(unsafe.Pointer(&r)), unsafe.Sizeof(r), nil); err != nil {
 			return nil, err
 		}
-		win.MapWindowRect(list, 0, &r)
-		pts = append(pts, center(r))
+		pts = append(pts, c)
 	}
 	return pts, nil
 }

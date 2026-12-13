@@ -14,6 +14,12 @@ type Back struct {
 	Path string // where it is now, under another name if the old one was taken
 }
 
+// OnDesktop reports whether the shortcut lies on the user's desktop now.
+func (b Back) OnDesktop() bool {
+	desk, err := userDesktop()
+	return err == nil && sameDir(filepath.Dir(b.Path), desk)
+}
+
 // Remove moves the i-th shortcut back to its origin, or to the desktop when that folder is gone; the stack stays, even without shortcuts, and an error with a path means that only saving failed.
 func (s *Stack) Remove(i int) (Back, error) {
 	desk, err := userDesktop()

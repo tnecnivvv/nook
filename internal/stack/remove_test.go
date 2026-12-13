@@ -179,3 +179,23 @@ func TestDissolveKeepsWhatCannotMove(t *testing.T) {
 		t.Errorf("the locked shortcut is gone: %v", err)
 	}
 }
+
+func TestOnDesktop(t *testing.T) {
+	desk, err := userDesktop()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, path string
+		want       bool
+	}{
+		{"on the desktop", filepath.Join(desk, "Raft.url"), true},
+		{"folder on the desktop", filepath.Join(desk, "Games", "Raft.url"), false},
+		{"somewhere else", filepath.Join(t.TempDir(), "Raft.url"), false},
+	}
+	for _, tt := range tests {
+		if got := (Back{File: "Raft.url", Path: tt.path}).OnDesktop(); got != tt.want {
+			t.Errorf("%s: got %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}

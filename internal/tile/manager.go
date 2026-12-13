@@ -3,6 +3,7 @@ package tile
 import (
 	"errors"
 	"log"
+	"time"
 
 	"nook/internal/d2d"
 	"nook/internal/desktop"
@@ -27,16 +28,18 @@ type Manager struct {
 	icons       *icon.Loader[iconKey]
 
 	taskbarCreated uint32
-	fgHook         uintptr // foreground changes of all processes
-	showHook       uintptr // explorer's windows shown or hidden and its icon list rebuilt or sorted
-	dropHook       uintptr // explorer letting go of the mouse, which ends every drag and drop
-	listView       uintptr // explorer's list view with the desktop icons
-	iconsShown     bool    // desktop icons are on, so tiles are shown
-	raised         bool    // "show desktop" covered the tiles, so they are topmost
-	watching       bool    // the desktop is in front, so the layout timer runs
-	busy           bool    // explorer is being asked for the grid or the tiles are being placed
-	hinted         bool    // the sign out hint was shown and no read worked since
-	lifted         *Tile   // kept above the veil of an open popup
+	fgHook         uintptr         // foreground changes of all processes
+	showHook       uintptr         // explorer's windows shown or hidden and its icon list rebuilt or sorted
+	dropHook       uintptr         // explorer letting go of the mouse, which ends every drag and drop
+	listView       uintptr         // explorer's list view with the desktop icons
+	iconsShown     bool            // desktop icons are on, so tiles are shown
+	raised         bool            // "show desktop" covered the tiles, so they are topmost
+	watching       bool            // the desktop is in front, so the layout timer runs
+	busy           bool            // explorer is being asked for the grid or the tiles are being placed
+	hinted         bool            // the sign out hint was shown and no read worked since
+	lifted         *Tile           // kept above the veil of an open popup
+	back           []desktop.Place // shortcuts that went back to the desktop and the cells they get once explorer shows them
+	backUntil      time.Time       // when the wait for them ends
 	notify         func(text string)
 	open           func(t *Tile)
 	hovered        func(t *Tile)
@@ -118,7 +121,9 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 			// a read still waiting for explorer keeps the timer running, so the tiles dodge right after it.
 			if !m.busy {
 				win.KillTimer(m.host, iconTimer)
-				m.dodge()
+				if m.placeBack() {
+					m.dodge()
+				}
 			}
 		}
 	}
@@ -126,6 +131,8 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 
 // placeAll reads the desktop grid again and puts every tile where its saved position or the first free grid cell says, at the current icon size.
 func (m *Manager) placeAll() {
+	// the cells kept for shortcuts that went back belong to the old grid.
+	m.back = nil
 	m.relayout(false)
 }
 
@@ -216,9 +223,12 @@ func (m *Manager) readDone(err error) {
 	}
 }
 
-// centers returns the center of every tile but skip, at the end of its slide for a sliding tile.
+// centers returns the center of every tile but skip, at the end of its slide for a sliding tile, and of every cell kept for a shortcut that went back.
 func (m *Manager) centers(skip *Tile) []win.Point {
 	var out []win.Point
+	for _, b := range m.back {
+		out = append(out, b.Center)
+	}
 	for _, t := range m.tiles {
 		if t != skip {
 			h := t.home()

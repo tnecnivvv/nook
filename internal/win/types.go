@@ -208,6 +208,10 @@ const (
 	slrNoUI     = 0x0001
 	slrNoUpdate = 0x0008
 
+	shcneCreate      = 0x0002
+	shcnfPath        = 0x0005
+	shcnfFlushNoWait = 0x3000
+
 	fofSilent           = 0x00000004
 	fofNoConfirmation   = 0x00000010
 	fofNoErrorUI        = 0x00000400

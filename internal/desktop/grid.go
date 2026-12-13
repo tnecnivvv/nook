@@ -19,7 +19,9 @@ const (
 	folderViewItemCount              = 7
 	folderViewGetItemPosition        = 11
 	folderViewGetSpacing             = 12
+	folderViewSelectAndPositionItems = 16
 	folderViewGetCurrentFolderFlags  = 25
+	folderViewGetItem                = 29
 	folderViewGetViewModeAndIconSize = 36
 )
 
@@ -28,8 +30,8 @@ const svgioAllView = 2
 
 // folder flags that let explorer move icons without an event: auto arrange and align to grid.
 const (
-	fwfAutoArrange = 0x1
-	fwfSnapToGrid  = 0x4
+	AutoArrange   = 0x1
+	fwfSnapToGrid = 0x4
 )
 
 // how many pixels below the reported point explorer draws the top of an icon image: the image edge with auto arrange off, the cell edge with it on.
@@ -69,7 +71,7 @@ func Read() (Grid, error) {
 	}
 	k := (g.Icon*int32(dpi) + 48) / 96
 	for i, p := range g.Icons {
-		g.Icons[i] = imageCenter(p, g.Arrange&fwfAutoArrange != 0, g.Cell.X, k)
+		g.Icons[i] = imageCenter(p, g.Arrange&AutoArrange != 0, g.Cell.X, k)
 	}
 	return g, nil
 }
@@ -106,7 +108,7 @@ func size(fv *com.Object) (Grid, uint32, error) {
 	if err := com.Check("GetCurrentFolderFlags", hr); err != nil {
 		return Grid{}, 0, err
 	}
-	g.Arrange = flags & (fwfAutoArrange | fwfSnapToGrid)
+	g.Arrange = flags & (AutoArrange | fwfSnapToGrid)
 	// tiles are sized and placed with these values, and a zero cell would divide by zero there.
 	if g.Icon <= 0 || g.Cell.X <= 0 || g.Cell.Y <= 0 {
 		return Grid{}, 0, fmt.Errorf("explorer reported icon size %d and grid cell %dx%d", g.Icon, g.Cell.X, g.Cell.Y)
@@ -136,27 +138,44 @@ func icons(fv *com.Object) ([]win.Point, error) {
 	if err != nil {
 		return nil, err
 	}
-	var n int32
-	hr, _, _ := syscall.SyscallN(fv.Vtbl[folderViewItemCount], uintptr(unsafe.Pointer(fv)), svgioAllView, uintptr(unsafe.Pointer(&n)))
-	if err := com.Check("ItemCount", hr); err != nil {
+	n, err := itemCount(fv)
+	if err != nil {
 		return nil, err
 	}
 	pts := make([]win.Point, 0, n)
 	for i := range n {
-		var pidl unsafe.Pointer
-		hr, _, _ := syscall.SyscallN(fv.Vtbl[folderViewItem], uintptr(unsafe.Pointer(fv)), uintptr(i), uintptr(unsafe.Pointer(&pidl)))
-		if err := com.Check("Item", hr); err != nil {
+		id, err := itemID(fv, i)
+		if err != nil {
 			return nil, err
 		}
-		var p win.Point
-		hr, _, _ = syscall.SyscallN(fv.Vtbl[folderViewGetItemPosition], uintptr(unsafe.Pointer(fv)), uintptr(pidl), uintptr(unsafe.Pointer(&p)))
-		windows.CoTaskMemFree(pidl)
-		if err := com.Check("GetItemPosition", hr); err != nil {
+		p, err := position(fv, id)
+		windows.CoTaskMemFree(id)
+		if err != nil {
 			return nil, err
 		}
 		pts = append(pts, win.Point{X: list.Left + p.X, Y: list.Top + p.Y})
 	}
 	return pts, nil
+}
+
+func itemCount(fv *com.Object) (int32, error) {
+	var n int32
+	hr, _, _ := syscall.SyscallN(fv.Vtbl[folderViewItemCount], uintptr(unsafe.Pointer(fv)), svgioAllView, uintptr(unsafe.Pointer(&n)))
+	return n, com.Check("ItemCount", hr)
+}
+
+// itemID returns the shell id of icon i, which the caller frees with CoTaskMemFree.
+func itemID(fv *com.Object, i int32) (unsafe.Pointer, error) {
+	var id unsafe.Pointer
+	hr, _, _ := syscall.SyscallN(fv.Vtbl[folderViewItem], uintptr(unsafe.Pointer(fv)), uintptr(i), uintptr(unsafe.Pointer(&id)))
+	return id, com.Check("Item", hr)
+}
+
+// position returns the point explorer reports for an icon, relative to its icon list.
+func position(fv *com.Object, id unsafe.Pointer) (win.Point, error) {
+	var p win.Point
+	hr, _, _ := syscall.SyscallN(fv.Vtbl[folderViewGetItemPosition], uintptr(unsafe.Pointer(fv)), uintptr(id), uintptr(unsafe.Pointer(&p)))
+	return p, com.Check("GetItemPosition", hr)
 }
 
 // imageCenter turns the point explorer reports for an icon into the center of its image, which is k pixels wide: the point is the top left of the image with auto arrange off and the top left of the cell with it on.

@@ -48,11 +48,16 @@ func (r raster) at(k win.Point) win.Point {
 	return win.Point{X: r.corner.X + k.X*r.cell.X + r.pad.X, Y: r.corner.Y + k.Y*r.cell.Y + r.pad.Y}
 }
 
+// cellOf returns the cell that holds a point.
+func (r raster) cellOf(p win.Point) win.Point {
+	return win.Point{X: floorDiv(p.X-r.corner.X, r.cell.X), Y: floorDiv(p.Y-r.corner.Y, r.cell.Y)}
+}
+
 // used returns the cells that hold the image center of an icon or a point of taken.
 func (r raster) used(icons, taken []win.Point) map[win.Point]bool {
 	u := map[win.Point]bool{}
 	mark := func(p win.Point) {
-		u[win.Point{X: floorDiv(p.X-r.corner.X, r.cell.X), Y: floorDiv(p.Y-r.corner.Y, r.cell.Y)}] = true
+		u[r.cellOf(p)] = true
 	}
 	for _, p := range icons {
 		mark(p)

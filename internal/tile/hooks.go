@@ -9,7 +9,7 @@ import (
 	"nook/internal/win"
 )
 
-// timers on the hidden window: the icon size check while the desktop is in front, and the wait until explorer is done changing the icon list.
+// timers on the hidden window: the icon size check while the desktop is in front, and the wait until explorer is done changing the icon list or shows a shortcut that went back.
 const (
 	layoutTimer   = 1
 	layoutCheckMs = 1000
@@ -99,10 +99,18 @@ func (m *Manager) setIconsShown(on bool) {
 	}
 }
 
-// iconsChanged starts the wait of 250 ms again, after which the tiles dodge the icons that landed in their cells; explorer rebuilds the list with one event per icon, so this gives one read.
+// iconsChanged starts the wait of 250 ms again, after which the tiles dodge the icons that landed in their cells; explorer rebuilds the list with one event per icon, so this gives one read. While shortcuts that went back are missing, it looks for them almost at once instead.
 // Note: explorer sends no event for an icon a program moves without rebuilding the list, so a tile notices it only at the next event.
 func (m *Manager) iconsChanged() {
-	if err := win.SetTimer(m.host, iconTimer, iconSettleMs); err != nil {
+	if len(m.back) > 0 {
+		m.startIconTimer(backMs)
+		return
+	}
+	m.startIconTimer(iconSettleMs)
+}
+
+func (m *Manager) startIconTimer(ms uint32) {
+	if err := win.SetTimer(m.host, iconTimer, ms); err != nil {
 		log.Printf("tiles icon timer: %v", err)
 	}
 }

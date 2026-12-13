@@ -1,4 +1,4 @@
-// Package desktop reads how explorer lays out the desktop icons; it changes nothing in explorer.
+// Package desktop reads how explorer lays out the desktop icons and moves single icons.
 package desktop
 
 import (
