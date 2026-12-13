@@ -22,7 +22,7 @@ Click it and a popup opens with the big icons.
 <br>
 
 > [!NOTE]
-> Nook is early work. Tiles already show up on the desktop, but you can't create or open a stack yet.
+> Nook is early work. Tiles show up on the desktop and open into a popup, but you can't create a stack from the desktop yet.
 > The list below is what 1.0 will do.
 
 ## Why
@@ -48,7 +48,7 @@ Nook does that on the Windows desktop.
 - [x] Icons read from `.lnk` and `.url` files
 - [x] Stack data with dissolve and uninstall
 - [x] Tile window on the desktop
-- [ ] Popup with large icons
+- [x] Popup with large icons
 - [ ] Creating stacks and drag and drop
 - [ ] Settings and installer
 
@@ -71,7 +71,7 @@ Click "More info", then "Run anyway". Each release also has a `.sha256` file to 
 download against:
 
 ```powershell
-(Get-FileHash .\nook-0.3.0-windows-amd64.exe -Algorithm SHA256).Hash
+(Get-FileHash .\nook-<version>-windows-amd64.exe -Algorithm SHA256).Hash
 ```
 
 ## Building from source
