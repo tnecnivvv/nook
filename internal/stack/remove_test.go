@@ -1,7 +1,6 @@
 package stack
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -158,8 +157,8 @@ func TestDissolve(t *testing.T) {
 		t.Errorf("got %+v, want %+v", backs, want)
 	}
 	wantFile(t, filepath.Join(desk, "Raft.url"), "other")
-	if _, err := os.Stat(s.dir); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("stack folder is still there: %v", err)
+	if !s.Gone() {
+		t.Error("stack folder is still there")
 	}
 }
 
@@ -175,6 +174,9 @@ func TestDissolveKeepsWhatCannotMove(t *testing.T) {
 		t.Errorf("%d shortcuts went back, want 2", len(backs))
 	}
 	wantItems(t, s, "Raft.url")
+	if s.Gone() {
+		t.Error("stack counts as gone with a shortcut left")
+	}
 	if _, err := os.Stat(s.ItemPath(0)); err != nil {
 		t.Errorf("the locked shortcut is gone: %v", err)
 	}

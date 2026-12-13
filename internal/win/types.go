@@ -107,6 +107,7 @@ const (
 	WaInactive = 0
 
 	VkBack    = 0x08
+	VkTab     = 0x09
 	VkReturn  = 0x0D
 	VkShift   = 0x10
 	VkControl = 0x11

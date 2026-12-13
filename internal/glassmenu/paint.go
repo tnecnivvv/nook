@@ -44,7 +44,7 @@ func (m *Menu) paint() {
 	t.Clear(d2d.ColorF{})
 	var err error
 	if m.rows.header {
-		header := d2d.RectF{Left: pad + inset, Top: pad, Right: menuWidth - pad - inset, Bottom: pad + rowHeight}
+		header := d2d.RectF{Left: pad + inset, Top: pad - textLift, Right: menuWidth - pad - inset, Bottom: pad + rowHeight - textLift}
 		err = t.DrawText(m.header, m.gfx.text, header, p.secondary)
 		t.FillRect(d2d.RectF{Left: pad, Top: lineTop, Right: menuWidth - pad, Bottom: lineTop + 1}, p.line)
 	}
@@ -72,7 +72,7 @@ func (m *Menu) paintRow(i int, p palette) error {
 	}
 	icon := d2d.RectF{Left: q.Left + inset, Top: q.Top, Right: q.Left + inset + iconSize, Bottom: q.Bottom}
 	err := t.DrawText(m.items[i].Glyph, m.gfx.icon, icon, p.text)
-	text := d2d.RectF{Left: icon.Right + iconGap, Top: q.Top, Right: q.Right - inset, Bottom: q.Bottom}
+	text := d2d.RectF{Left: icon.Right + iconGap, Top: q.Top - textLift, Right: q.Right - inset, Bottom: q.Bottom - textLift}
 	if e := t.DrawText(m.items[i].Text, m.gfx.text, text, p.text); err == nil {
 		err = e
 	}

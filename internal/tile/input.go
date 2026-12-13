@@ -49,8 +49,12 @@ func (t *Tile) mouseLeave() {
 	win.InvalidateRect(t.hwnd)
 }
 
-// mouseDown ends a running slide in its cell and takes the mouse, so the tile keeps getting its moves while dragging.
+// mouseDown ends a running slide in its cell and takes the mouse, so the tile keeps getting its moves while dragging; while a question is open it only cancels that.
 func (t *Tile) mouseDown() {
+	if t.m.cancelQuestion() {
+		return
+	}
+	t.m.closeMenu()
 	t.endSlide()
 	cur, err := win.GetCursorPos()
 	if err != nil {

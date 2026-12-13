@@ -7,7 +7,9 @@ import (
 
 	"nook/internal/d2d"
 	"nook/internal/desktop"
+	"nook/internal/dialog"
 	"nook/internal/glass"
+	"nook/internal/glassmenu"
 	"nook/internal/icon"
 	"nook/internal/stack"
 	"nook/internal/theme"
@@ -26,6 +28,8 @@ type Manager struct {
 	dark        bool
 	tiles       []*Tile
 	icons       *icon.Loader[iconKey]
+	dialog      *dialog.Dialog
+	menu        *glassmenu.Menu // the last menu opened on a tile, or nil
 
 	taskbarCreated uint32
 	fgHook         uintptr         // foreground changes of all processes
@@ -43,14 +47,15 @@ type Manager struct {
 	notify         func(text string)
 	open           func(t *Tile)
 	hovered        func(t *Tile)
+	closePopup     func()
 }
 
 // scalingHint asks to sign out while explorer keeps the grid of the old display scaling.
 const scalingHint = "Display scaling changed. Sign out and back in so Nook can place your stacks exactly."
 
-// New creates a tile for every stack; a tile that fails is logged and left out, notify shows a windows notification, open gets the tile that was clicked and hovered the one the mouse came onto.
-func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string), open, hovered func(t *Tile)) (*Manager, error) {
-	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify, open: open, hovered: hovered, icons: icon.NewLoader[iconKey](host, wmIcons)}
+// New creates a tile for every stack; a tile that fails is logged and left out, notify shows a windows notification, open gets the tile that was clicked, hovered the one the mouse came onto, and closePopup runs before a menu opens on a tile.
+func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string), open, hovered func(t *Tile), closePopup func()) (*Manager, error) {
+	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify, open: open, hovered: hovered, closePopup: closePopup, icons: icon.NewLoader[iconKey](host, wmIcons)}
 	msg, err := win.RegisterWindowMessage("TaskbarCreated")
 	if err != nil {
 		return nil, err
@@ -71,6 +76,7 @@ func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string)
 		m.Close()
 		return nil, err
 	}
+	m.dialog = dialog.New(instance, m.factory, m.write)
 	lay, err := readLayout(p)
 	if err != nil {
 		log.Printf("tiles desktop grid: %v", err)
@@ -98,6 +104,7 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 	}
 	switch msg {
 	case m.taskbarCreated:
+		m.dialog.Destroy()
 		// explorer restarted: new desktop windows, a new process for the hook, maybe a new z-order and grid.
 		m.attach()
 		m.setRaised(false)
@@ -105,12 +112,14 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 	case wmIcons:
 		m.iconsLoaded()
 	case win.WmDisplayChange:
+		m.dialog.Destroy()
 		m.placeAll()
 	case win.WmSettingChange:
 		if wParam == win.SpiSetWorkArea {
 			m.placeAll()
 		}
 		if dark := theme.IsDark(); dark != m.dark {
+			m.dialog.Destroy()
 			m.setDark(dark)
 		}
 	case win.WmTimer:
@@ -271,6 +280,7 @@ func (m *Manager) Close() {
 		t.destroy()
 	}
 	m.tiles = nil
+	m.dialog.Destroy()
 	m.labelFormat.Release()
 	m.write.Release()
 	m.factory.Release()

@@ -85,6 +85,9 @@ func tileWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case win.WmLButtonUp:
 		t.mouseUp()
 		return 0
+	case win.WmRButtonUp:
+		t.contextMenu()
+		return 0
 	case win.WmCaptureChanged:
 		t.captureLost()
 		return 0

@@ -13,6 +13,7 @@ const (
 	iconSize  = 16
 	iconGap   = 12
 	textSize  = 14
+	textLift  = 0.9 // the capitals of segoe ui sit this far below the middle of their line
 	lineGap   = 4
 	radius    = 4
 	slide     = 8

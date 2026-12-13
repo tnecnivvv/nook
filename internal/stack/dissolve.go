@@ -22,6 +22,9 @@ func (s *Stack) Dissolve() ([]Back, error) {
 	return s.dissolve(desk)
 }
 
+// Gone reports whether the stack was dissolved completely, so its folder is no longer there.
+func (s *Stack) Gone() bool { return !exists(s.dir) }
+
 func (s *Stack) dissolve(desk string) ([]Back, error) {
 	var backs []Back
 	var errs []error
