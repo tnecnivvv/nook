@@ -49,7 +49,7 @@ func ShellExecute(path string) error {
 		return err
 	}
 	// ShellExecuteEx searches for twice as long and then returns ERROR_CANCELLED, the same as for a cancelled admin prompt.
-	if strings.EqualFold(filepath.Ext(path), ".lnk") && targetMissing(path) {
+	if strings.EqualFold(filepath.Ext(path), ".lnk") && TargetMissing(path) {
 		return ErrTargetMissing
 	}
 	info := shellExecuteInfo{mask: seeMaskNoAsync | seeMaskFlagNoUI, file: p, show: swShowNormal}
