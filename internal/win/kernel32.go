@@ -1,13 +1,25 @@
 package win
 
-import "golang.org/x/sys/windows"
+import (
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
 
 var (
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 
+	procGetLocalTime   = kernel32.NewProc("GetLocalTime")
 	procVirtualAllocEx = kernel32.NewProc("VirtualAllocEx")
 	procVirtualFreeEx  = kernel32.NewProc("VirtualFreeEx")
 )
+
+// LocalTime returns the date and time of the user's time zone.
+func LocalTime() windows.Systemtime {
+	var t windows.Systemtime
+	_, _, _ = procGetLocalTime.Call(uintptr(unsafe.Pointer(&t)))
+	return t
+}
 
 // VirtualAllocEx reserves size bytes of read and write memory inside another process and returns their address there.
 func VirtualAllocEx(process windows.Handle, size uintptr) (uintptr, error) {
