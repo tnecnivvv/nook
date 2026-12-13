@@ -1,4 +1,4 @@
-package traymenu
+package glassmenu
 
 import (
 	"log"
@@ -23,7 +23,7 @@ func (m *Menu) startAnimation(s state) {
 		m.animFrom = 0
 	}
 	if err := win.SetTimer(m.hwnd, timerID, frameMs); err != nil {
-		log.Printf("tray menu timer: %v", err)
+		log.Printf("menu timer: %v", err)
 		if s == closing {
 			m.destroy()
 		} else {
@@ -40,7 +40,7 @@ func (m *Menu) tick() {
 		e := 1 - (1-p)*(1-p)*(1-p)
 		m.setOpacity(e)
 		if err := win.SetWindowPos(m.hwnd, 0, m.x, m.y+int32(float64(m.px(slide))*(1-e)+0.5), 0, 0, win.SwpNoSize|win.SwpNoZOrder|win.SwpNoActivate); err != nil {
-			log.Printf("tray menu move: %v", err)
+			log.Printf("menu move: %v", err)
 		}
 		if p >= 1 {
 			m.finishOpening()
@@ -63,7 +63,7 @@ func (m *Menu) finishOpening() {
 func (m *Menu) setOpacity(o float64) {
 	m.opacity = o
 	if err := win.SetLayeredWindowAttributes(m.hwnd, byte(o*255+0.5)); err != nil {
-		log.Printf("tray menu opacity: %v", err)
+		log.Printf("menu opacity: %v", err)
 	}
 }
 

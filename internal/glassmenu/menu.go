@@ -1,5 +1,5 @@
-// Package traymenu draws nook's tray menu as a small acrylic popup.
-package traymenu
+// Package glassmenu draws a small acrylic menu, above the tray icon or at a point like a context menu.
+package glassmenu
 
 import (
 	"log"
@@ -24,11 +24,19 @@ const (
 	closing
 )
 
-// Menu is the tray menu; while closed it holds no window and no graphics.
+// Item is one row of a menu.
+type Item struct {
+	Glyph string // symbol in segoe fluent icons
+	Text  string
+	Run   func() // runs after the menu is gone
+}
+
+// Menu is a glass menu; while closed it holds no window and no graphics.
 type Menu struct {
 	instance uintptr
-	title    string
-	onQuit   func()
+	header   string // gray line at the top, empty for none
+	items    []Item
+	rows     rows
 
 	hwnd     uintptr
 	state    state
@@ -43,9 +51,9 @@ type Menu struct {
 	openedAt time.Time
 	closedAt time.Time
 
-	hover    bool // mouse is over quit
-	pressed  bool // mouse went down on quit
-	focus    bool // keyboard selected quit
+	hover    int  // row under the mouse, or none
+	pressed  int  // row the mouse went down on, or none
+	focus    int  // row selected with the keyboard, or none
 	tracking bool // WM_MOUSELEAVE is requested
 
 	gfx *graphics
@@ -60,13 +68,13 @@ type graphics struct {
 	target  *d2d.Target
 }
 
-// New prepares the menu; nothing is created until Open.
-func New(instance uintptr, title string, onQuit func()) *Menu {
-	return &Menu{instance: instance, title: title, onQuit: onQuit}
+// New prepares a menu; nothing is created until Toggle or Open.
+func New(instance uintptr, header string, items ...Item) *Menu {
+	return &Menu{instance: instance, header: header, items: items, rows: rows{header: header != "", n: len(items)}}
 }
 
-// Open shows the menu above a screen point, or closes it when it is already open.
-func (m *Menu) Open(anchorX, anchorY int32, keyboard bool) {
+// Toggle shows the menu above a screen point, or closes it when it is already open.
+func (m *Menu) Toggle(p win.Point, keyboard bool) {
 	if m.hwnd != 0 {
 		if m.state != closing {
 			if time.Since(m.openedAt) >= toggleGuard {
@@ -82,10 +90,13 @@ func (m *Menu) Open(anchorX, anchorY int32, keyboard bool) {
 	if time.Since(m.closedAt) < toggleGuard {
 		return
 	}
-	if err := m.open(anchorX, anchorY, keyboard); err != nil {
-		log.Printf("tray menu: %v", err)
-		m.destroy()
-	}
+	m.show(p, true, keyboard)
+}
+
+// Open shows the menu with a corner at a screen point; a menu that is still open moves there.
+func (m *Menu) Open(p win.Point, keyboard bool) {
+	m.destroy()
+	m.show(p, false, keyboard)
 }
 
 // Close hides the menu, faded when windows animations are on.
@@ -101,17 +112,26 @@ func (m *Menu) Close() {
 	m.startAnimation(closing)
 }
 
-func (m *Menu) open(anchorX, anchorY int32, keyboard bool) error {
+func (m *Menu) show(p win.Point, above, keyboard bool) {
+	if err := m.open(p, above, keyboard); err != nil {
+		log.Printf("menu: %v", err)
+		m.destroy()
+	}
+}
+
+func (m *Menu) open(p win.Point, above, keyboard bool) error {
 	m.dark = theme.IsDark()
 	m.animate = win.AnimationsEnabled()
-	m.hover, m.pressed, m.focus, m.tracking = false, false, keyboard, false
-	if err := m.place(anchorX, anchorY); err != nil {
+	m.hover, m.pressed, m.focus, m.tracking = none, none, none, false
+	if keyboard {
+		m.focus = 0
+	}
+	if err := m.place(p, above); err != nil {
 		return err
 	}
 	if err := m.newGraphics(); err != nil {
 		return err
 	}
-	current = m
 	if err := m.createWindow(); err != nil {
 		return err
 	}
@@ -131,11 +151,11 @@ func (m *Menu) open(anchorX, anchorY int32, keyboard bool) error {
 	return nil
 }
 
-// quit closes the menu at once and quits nook.
-func (m *Menu) quit() {
+// run closes the menu at once and runs row i.
+func (m *Menu) run(i int) {
 	m.closedAt = time.Now()
 	m.destroy()
-	m.onQuit()
+	m.items[i].Run()
 }
 
 // destroy frees the graphics and the window right away.
@@ -152,9 +172,10 @@ func (m *Menu) destroy() {
 		hwnd := m.hwnd
 		// cleared first, so the WM_ACTIVATE that DestroyWindow sends is no longer ours.
 		m.hwnd = 0
+		delete(menus, hwnd)
 		win.KillTimer(hwnd, timerID)
 		if err := win.DestroyWindow(hwnd); err != nil {
-			log.Printf("tray menu destroy: %v", err)
+			log.Printf("menu destroy: %v", err)
 		}
 	}
 	m.state = closed
