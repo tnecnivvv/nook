@@ -2,14 +2,14 @@
 package stack
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Item is one shortcut in a stack.
@@ -72,10 +72,8 @@ func Create(name string) (*Stack, error) {
 
 // newID returns 8 random hex characters.
 func newID() string {
-	b := make([]byte, 4)
-	// crypto/rand.Read never returns an error since go 1.24.
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
+	// ids only have to differ, and crypto/rand would reserve 32 MB of memory for every nook process.
+	return fmt.Sprintf("%08x", rand.Uint32())
 }
 
 // Load reads a stack and reconciles it with its items folder.
@@ -188,6 +186,17 @@ func (s *Stack) Add(path string) (string, error) {
 // ItemPath returns the full path of the i-th shortcut in the stack's items folder.
 func (s *Stack) ItemPath(i int) string {
 	return filepath.Join(s.dir, itemsDir, s.Items[i].File)
+}
+
+// SetName stores a new name without the spaces around it and keeps the old one when saving fails; an empty name is allowed.
+func (s *Stack) SetName(name string) error {
+	old := s.Name
+	s.Name = strings.TrimSpace(name)
+	if err := s.save(); err != nil {
+		s.Name = old
+		return err
+	}
+	return nil
 }
 
 // SetPos stores the tile position in stack.json.

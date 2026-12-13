@@ -10,6 +10,7 @@ const (
 
 	WmDestroy       = 0x0002
 	WmClose         = 0x0010
+	WmQuit          = 0x0012
 	WmSettingChange = 0x001A
 	WmContextMenu   = 0x007B
 	WmDisplayChange = 0x007E
@@ -93,21 +94,32 @@ const (
 	WmPaint       = 0x000F
 	WmEraseBkgnd  = 0x0014
 	WmKeyDown     = 0x0100
+	WmChar        = 0x0102
 	WmTimer       = 0x0113
 	WmMouseMove   = 0x0200
 	WmLButtonDown = 0x0201
 	WmLButtonUp   = 0x0202
 	WmRButtonDown = 0x0204
 	WmRButtonUp   = 0x0205
+	WmMouseWheel  = 0x020A
 	WmMouseLeave  = 0x02A3
 
 	WaInactive = 0
 
-	VkReturn = 0x0D
-	VkEscape = 0x1B
-	VkSpace  = 0x20
-	VkUp     = 0x26
-	VkDown   = 0x28
+	VkBack    = 0x08
+	VkReturn  = 0x0D
+	VkShift   = 0x10
+	VkControl = 0x11
+	VkEscape  = 0x1B
+	VkSpace   = 0x20
+	VkEnd     = 0x23
+	VkHome    = 0x24
+	VkLeft    = 0x25
+	VkUp      = 0x26
+	VkRight   = 0x27
+	VkDown    = 0x28
+	VkDelete  = 0x2E
+	VkF2      = 0x71
 
 	SwShow = 5
 
@@ -115,8 +127,9 @@ const (
 	SwpNoZOrder   = 0x0004
 	SwpNoActivate = 0x0010
 
-	LwaAlpha = 0x2
-	TmeLeave = 0x2
+	LwaAlpha   = 0x2
+	TmeLeave   = 0x2
+	BlackBrush = 4
 
 	SpiGetClientAreaAnimation = 0x1042
 	MonitorDefaultToNearest   = 2
@@ -127,6 +140,7 @@ const (
 	DwmwaUseImmersiveDarkMode     = 20
 	DwmwaWindowCornerPreference   = 33
 	DwmwaSystemBackdropType       = 38
+	DwmwcpDoNotRound              = 1
 	DwmwcpRound                   = 2
 	DwmsbtTransientWindow         = 3
 )
@@ -138,12 +152,15 @@ const (
 
 	WmMouseActivate     = 0x0021
 	WmWindowPosChanging = 0x0046
+	WmNcHitTest         = 0x0084
 	WmNcActivate        = 0x0086
 	WmCaptureChanged    = 0x0215
 
-	MaNoActivate = 3
+	MaNoActivate  = 3
+	HtTransparent = ^uintptr(0)
 
-	SwHide = 0
+	SwHide           = 0
+	SwShowNoActivate = 4
 
 	SwpNoMove     = 0x0002
 	SwpShowWindow = 0x0040
@@ -179,6 +196,19 @@ const (
 	spiGetIconTitleLogFont = 0x001F
 
 	smtoAbortIfHung = 0x0002
+
+	pmRemove = 0x0001
+
+	asfwAny = ^uintptr(0)
+
+	seeMaskNoAsync  = 0x00000100
+	seeMaskFlagNoUI = 0x00000400
+	swShowNormal    = 1
+
+	slrNoUI     = 0x0001
+	slrNoUpdate = 0x0008
+
+	sFalse = 1
 )
 
 // Rect is the win32 RECT.

@@ -17,8 +17,15 @@ var (
 	procDeleteObject       = gdi32.NewProc("DeleteObject")
 	procGetDIBits          = gdi32.NewProc("GetDIBits")
 	procGetObjectW         = gdi32.NewProc("GetObjectW")
+	procGetStockObject     = gdi32.NewProc("GetStockObject")
 	procSelectObject       = gdi32.NewProc("SelectObject")
 )
+
+// GetStockObject returns a pen, brush or font that windows keeps ready and that is never freed.
+func GetStockObject(id int32) uintptr {
+	r, _, _ := procGetStockObject.Call(uintptr(id))
+	return r
+}
 
 // BitmapSize returns the width and height of a bitmap in pixels.
 func BitmapSize(bmp uintptr) (int, int, error) {

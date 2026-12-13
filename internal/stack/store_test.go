@@ -83,3 +83,37 @@ func TestSaveWritesVersion2(t *testing.T) {
 		})
 	}
 }
+
+func TestSetName(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"plain", "Games", "Games"},
+		{"spaces around are dropped", "  Spiele für Ö  ", "Spiele für Ö"},
+		{"only spaces become empty", "   ", ""},
+		{"empty stays empty", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &Stack{Name: "Old", dir: t.TempDir()}
+			if err := s.SetName(tt.in); err != nil {
+				t.Fatal(err)
+			}
+			got, err := readFile(filepath.Join(s.dir, jsonName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.Name != tt.want || got.Name != tt.want {
+				t.Errorf("name = %q, saved %q; want %q", s.Name, got.Name, tt.want)
+			}
+		})
+	}
+}
+
+func TestSetNameKeepsOldNameOnError(t *testing.T) {
+	s := &Stack{Name: "Old", dir: filepath.Join(t.TempDir(), "missing")}
+	if err := s.SetName("New"); err == nil {
+		t.Fatal("no error for a missing folder")
+	}
+	if s.Name != "Old" {
+		t.Errorf("name = %q, want %q", s.Name, "Old")
+	}
+}

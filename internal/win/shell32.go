@@ -1,6 +1,9 @@
 package win
 
 import (
+	"errors"
+	"path/filepath"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -12,8 +15,49 @@ var (
 	shell32 = windows.NewLazySystemDLL("shell32.dll")
 
 	procSHCreateItemFromParsingName = shell32.NewProc("SHCreateItemFromParsingName")
+	procShellExecuteExW             = shell32.NewProc("ShellExecuteExW")
 	procShellNotifyIconW            = shell32.NewProc("Shell_NotifyIconW")
 )
+
+// shellExecuteInfo is SHELLEXECUTEINFOW.
+type shellExecuteInfo struct {
+	size       uint32
+	mask       uint32
+	hwnd       uintptr
+	verb       *uint16
+	file       *uint16
+	parameters *uint16
+	directory  *uint16
+	show       int32
+	instApp    uintptr
+	idList     uintptr
+	class      *uint16
+	keyClass   uintptr
+	hotKey     uint32
+	icon       uintptr
+	process    uintptr
+}
+
+// ErrTargetMissing says that a shortcut points to something that does not exist.
+var ErrTargetMissing = errors.New("the target of the shortcut is missing")
+
+// ShellExecute opens a file with its default action, like a double click in explorer, and waits until the start is handed over; it shows no error dialog, a cancelled admin prompt returns ERROR_CANCELLED and a .lnk without its target ErrTargetMissing.
+func ShellExecute(path string) error {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	// ShellExecuteEx searches for twice as long and then returns ERROR_CANCELLED, the same as for a cancelled admin prompt.
+	if strings.EqualFold(filepath.Ext(path), ".lnk") && targetMissing(path) {
+		return ErrTargetMissing
+	}
+	info := shellExecuteInfo{mask: seeMaskNoAsync | seeMaskFlagNoUI, file: p, show: swShowNormal}
+	info.size = uint32(unsafe.Sizeof(info))
+	if r, _, err := procShellExecuteExW.Call(uintptr(unsafe.Pointer(&info))); r == 0 {
+		return err
+	}
+	return nil
+}
 
 // ShellNotifyIcon adds, changes or removes a tray icon.
 func ShellNotifyIcon(message uint32, data *NotifyIconData) error {

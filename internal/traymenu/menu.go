@@ -170,9 +170,9 @@ func (m *Menu) newGraphics() error {
 	if g.write, err = d2d.NewWriteFactory(); err != nil {
 		return err
 	}
-	if g.text, err = g.write.NewTextFormat("Segoe UI Variable Text", textSize); err != nil {
+	if g.text, err = g.write.NewFormat(d2d.Format{Family: "Segoe UI Variable Text", Size: textSize, Weight: d2d.Regular, Middle: true}); err != nil {
 		return err
 	}
-	g.icon, err = g.write.NewTextFormat("Segoe Fluent Icons", iconSize)
+	g.icon, err = g.write.NewFormat(d2d.Format{Family: "Segoe Fluent Icons", Size: iconSize, Weight: d2d.Regular, Middle: true})
 	return err
 }

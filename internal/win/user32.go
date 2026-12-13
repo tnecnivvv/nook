@@ -10,6 +10,7 @@ import (
 var (
 	user32 = windows.NewLazySystemDLL("user32.dll")
 
+	procAllowSetForegroundWindow   = user32.NewProc("AllowSetForegroundWindow")
 	procBeginPaint                 = user32.NewProc("BeginPaint")
 	procCreateWindowExW            = user32.NewProc("CreateWindowExW")
 	procDefWindowProcW             = user32.NewProc("DefWindowProcW")
@@ -20,8 +21,11 @@ var (
 	procEnumDisplayMonitors        = user32.NewProc("EnumDisplayMonitors")
 	procFindWindowExW              = user32.NewProc("FindWindowExW")
 	procFindWindowW                = user32.NewProc("FindWindowW")
+	procGetCaretBlinkTime          = user32.NewProc("GetCaretBlinkTime")
 	procGetCursorPos               = user32.NewProc("GetCursorPos")
+	procGetDoubleClickTime         = user32.NewProc("GetDoubleClickTime")
 	procGetDpiForWindow            = user32.NewProc("GetDpiForWindow")
+	procGetKeyState                = user32.NewProc("GetKeyState")
 	procGetMessageW                = user32.NewProc("GetMessageW")
 	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
 	procGetSystemMetricsForDpi     = user32.NewProc("GetSystemMetricsForDpi")
@@ -32,6 +36,7 @@ var (
 	procLoadCursorW                = user32.NewProc("LoadCursorW")
 	procMapWindowPoints            = user32.NewProc("MapWindowPoints")
 	procMonitorFromPoint           = user32.NewProc("MonitorFromPoint")
+	procPeekMessageW               = user32.NewProc("PeekMessageW")
 	procPostMessageW               = user32.NewProc("PostMessageW")
 	procPostQuitMessage            = user32.NewProc("PostQuitMessage")
 	procRegisterClassExW           = user32.NewProc("RegisterClassExW")
@@ -52,6 +57,7 @@ var (
 	procTranslateMessage           = user32.NewProc("TranslateMessage")
 	procUnhookWinEvent             = user32.NewProc("UnhookWinEvent")
 	procUpdateLayeredWindow        = user32.NewProc("UpdateLayeredWindow")
+	procUpdateWindow               = user32.NewProc("UpdateWindow")
 )
 
 // RegisterClassEx registers a window class and returns its atom.
@@ -115,9 +121,28 @@ func DispatchMessage(m *Msg) {
 	_, _, _ = procDispatchMessageW.Call(uintptr(unsafe.Pointer(m)))
 }
 
+// PeekMessage takes the next waiting message out of the queue without waiting and reports whether there was one.
+func PeekMessage(m *Msg) bool {
+	r, _, _ := procPeekMessageW.Call(uintptr(unsafe.Pointer(m)), 0, 0, 0, pmRemove)
+	return r != 0
+}
+
+// UpdateWindow paints a window right away if it has anything to paint, instead of waiting for the message loop.
+func UpdateWindow(hwnd uintptr) {
+	_, _, _ = procUpdateWindow.Call(hwnd)
+}
+
 // PostQuitMessage makes GetMessage return 0 with the given exit code.
 func PostQuitMessage(code int32) {
 	_, _, _ = procPostQuitMessage.Call(uintptr(code))
+}
+
+// AllowSetForegroundWindow lets any process bring a window to the front once; only the process that has the input may pass that right on.
+func AllowSetForegroundWindow() error {
+	if r, _, err := procAllowSetForegroundWindow.Call(asfwAny); r == 0 {
+		return err
+	}
+	return nil
 }
 
 // RegisterWindowMessage returns the session-wide id for a named message.
@@ -170,6 +195,24 @@ func SetTimer(hwnd, id uintptr, ms uint32) error {
 		return err
 	}
 	return nil
+}
+
+// GetDoubleClickTime returns the double click time in milliseconds, which windows also waits before it shows a tooltip.
+func GetDoubleClickTime() uint32 {
+	r, _, _ := procGetDoubleClickTime.Call()
+	return uint32(r)
+}
+
+// GetCaretBlinkTime returns the time in milliseconds a text caret stays on or off while it blinks, or the highest uint32 when blinking is turned off.
+func GetCaretBlinkTime() uint32 {
+	r, _, _ := procGetCaretBlinkTime.Call()
+	return uint32(r)
+}
+
+// KeyDown reports whether a key was held down when the message being handled was sent.
+func KeyDown(vk int) bool {
+	r, _, _ := procGetKeyState.Call(uintptr(vk))
+	return int16(r) < 0
 }
 
 // KillTimer stops a timer started with SetTimer.

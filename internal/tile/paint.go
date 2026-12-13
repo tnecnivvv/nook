@@ -51,7 +51,7 @@ func (t *Tile) paint() {
 	cells := grid(t.size)
 	for i, b := range t.icons {
 		if b != nil {
-			t.target.DrawBitmap(b, iconRect(cells[i], b.W, b.H))
+			t.target.DrawBitmap(b, iconRect(cells[i], b.W, b.H), 1)
 		}
 	}
 	if err := t.target.EndDraw(); err != nil {

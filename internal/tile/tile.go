@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"nook/internal/d2d"
-	"nook/internal/icon"
 	"nook/internal/stack"
 	"nook/internal/win"
 )
@@ -22,6 +21,9 @@ type Tile struct {
 	target *d2d.Target
 	icons  [9]*d2d.Bitmap
 	label  *label
+
+	iconSeq   int // counts the loadIcons calls, so icons of an older one are told apart
+	iconsLeft int // icons the last loadIcons call still waits for
 
 	hover    bool      // mouse is over the tile
 	pressed  bool      // left button went down on the tile
@@ -59,26 +61,6 @@ func (m *Manager) newTile(s *stack.Stack, at spot) (*Tile, error) {
 		t.setVisible(true)
 	}
 	return t, nil
-}
-
-// loadIcons loads the icons of the first nine shortcuts at the cell size; an icon that fails leaves its cell empty.
-func (t *Tile) loadIcons() {
-	t.freeIcons()
-	cell := grid(t.size)[0]
-	size := int(cell.Right - cell.Left)
-	for i := range min(len(t.stack.Items), len(t.icons)) {
-		img, err := icon.Load(t.stack.ItemPath(i), size)
-		if err != nil {
-			log.Printf("tile %s icon %s: %v", t.stack.ID, t.stack.Items[i].File, err)
-			continue
-		}
-		b, err := t.target.NewBitmap(img.W, img.H, img.Pix)
-		if err != nil {
-			log.Printf("tile %s icon %s: %v", t.stack.ID, t.stack.Items[i].File, err)
-			continue
-		}
-		t.icons[i] = b
-	}
 }
 
 // move puts the tile and its label at x, y without changing the size.

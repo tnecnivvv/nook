@@ -3,6 +3,34 @@
 Notable changes to Nook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.4.0 - 2026-12-13
+
+### Added
+
+- Clicking a tile opens its stack in a glass panel next to it, with large icons and names, over a dimmed desktop. The content zooms out of the tile.
+- Clicking an icon starts it and closes the panel. If it can't start, a note under the icon says so.
+- Arrow keys, Enter and Esc work in the panel. Stacks with more than four rows scroll with the mouse wheel or the scroll bar.
+- Names that are cut show in full in a tooltip.
+- Clicking the title or pressing F2 renames the stack.
+
+### Changed
+
+- Tiles show up right away and get their icons a moment later.
+- Nook reserves about 32 MB less memory.
+- Nook starts about 40 ms faster on a Windows that isn't in English.
+
+### Performance
+
+Measured with 22 shortcuts in a stack, on an i7-14700F at 125 % scaling and 165 Hz.
+
+| | |
+|---|---|
+| Memory in use after opening a stack 50 times | 25 MB |
+| CPU time while idle | 4 ms per minute |
+| Click to first picture | 13 ms |
+| Drawing one frame of the zoom | 0.7 ms |
+| CPU time per frame while scrolling | 2.7 ms |
+
 ## 0.3.1 - 2026-12-11
 
 ### Added
