@@ -90,7 +90,7 @@ func wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		return 0
 	case win.WmActivate:
 		if wParam&0xFFFF == win.WaInactive {
-			m.Close()
+			m.deactivated(lParam)
 		}
 	case win.WmMouseMove:
 		m.mouseMove(lParam)

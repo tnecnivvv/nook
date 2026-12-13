@@ -37,6 +37,8 @@ type Menu struct {
 	header   string // gray line at the top, empty for none
 	items    []Item
 	rows     rows
+	owner    uintptr // window the focus goes back to, or 0
+	away     func()  // runs when another window than the owner takes the focus
 
 	hwnd     uintptr
 	state    state
@@ -71,6 +73,16 @@ type graphics struct {
 // New prepares a menu; nothing is created until Toggle or Open.
 func New(instance uintptr, header string, items ...Item) *Menu {
 	return &Menu{instance: instance, header: header, items: items, rows: rows{header: header != "", n: len(items)}}
+}
+
+// Attach ties the menu to the window it opens from: the focus goes back there when a key or a row closes the menu, and away runs when any other window takes the focus.
+func (m *Menu) Attach(owner uintptr, away func()) {
+	m.owner, m.away = owner, away
+}
+
+// IsOpen reports whether the menu shows and is not closing; a nil menu is not open.
+func (m *Menu) IsOpen() bool {
+	return m != nil && m.hwnd != 0 && m.state != closing
 }
 
 // Toggle shows the menu above a screen point, or closes it when it is already open.
@@ -110,6 +122,28 @@ func (m *Menu) Close() {
 		return
 	}
 	m.startAnimation(closing)
+}
+
+// Cancel closes the menu and gives the focus back to its owner.
+func (m *Menu) Cancel() {
+	m.giveBack()
+	m.Close()
+}
+
+// giveBack moves the focus to the owner while the menu still has it, because windows picks any window once the menu is gone.
+func (m *Menu) giveBack() {
+	if m.owner != 0 {
+		win.SetForegroundWindow(m.owner)
+	}
+}
+
+// deactivated closes the menu when the window to takes the focus.
+func (m *Menu) deactivated(to uintptr) {
+	left := m.IsOpen() && m.away != nil && to != m.owner
+	m.Close()
+	if left {
+		m.away()
+	}
 }
 
 func (m *Menu) show(p win.Point, above, keyboard bool) {
@@ -153,6 +187,7 @@ func (m *Menu) open(p win.Point, above, keyboard bool) error {
 
 // run closes the menu at once and runs row i.
 func (m *Menu) run(i int) {
+	m.giveBack()
 	m.closedAt = time.Now()
 	m.destroy()
 	m.items[i].Run()

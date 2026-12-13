@@ -13,16 +13,32 @@ func (p *Popup) start(s state) {
 	if s == opening {
 		p.at = p.at.Add(-openLead)
 	}
+	p.run()
+}
+
+// run lets the message loop call step once per display frame until nothing moves any more.
+func (p *Popup) run() {
 	if !p.animating {
 		p.animating = true
 		msgwin.Animate(p.step)
 	}
 }
 
-// step draws one frame of the zoom and reports whether more follow; a finished closing destroys the popup.
+// step draws one frame of the zoom or of the entries gliding together and reports whether more follow; a finished closing destroys the popup.
 func (p *Popup) step() bool {
 	now := time.Now()
+	gliding := p.glide != nil
+	if gliding && !p.glide.step(now) {
+		p.glide = nil
+	}
 	switch p.st {
+	case open:
+		if gliding {
+			win.InvalidateRect(p.panel)
+			win.UpdateWindow(p.panel)
+		}
+		p.animating = p.glide != nil
+		return p.animating
 	case opening:
 		p.e = openLevel(progress(p.at, now, openTime))
 		if p.e >= 1 {

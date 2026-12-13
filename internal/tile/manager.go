@@ -48,14 +48,15 @@ type Manager struct {
 	open           func(t *Tile)
 	hovered        func(t *Tile)
 	closePopup     func()
+	dissolved      func(s *stack.Stack)
 }
 
 // scalingHint asks to sign out while explorer keeps the grid of the old display scaling.
 const scalingHint = "Display scaling changed. Sign out and back in so Nook can place your stacks exactly."
 
-// New creates a tile for every stack; a tile that fails is logged and left out, notify shows a windows notification, open gets the tile that was clicked, hovered the one the mouse came onto, and closePopup runs before a menu opens on a tile.
-func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string), open, hovered func(t *Tile), closePopup func()) (*Manager, error) {
-	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify, open: open, hovered: hovered, closePopup: closePopup, icons: icon.NewLoader[iconKey](host, wmIcons)}
+// New creates a tile for every stack; a tile that fails is logged and left out, notify shows a windows notification, open gets the tile that was clicked, hovered the one the mouse came onto, closePopup runs before a menu opens on a tile, and dissolved gets every stack that is gone.
+func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string), open, hovered func(t *Tile), closePopup func(), dissolved func(s *stack.Stack)) (*Manager, error) {
+	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify, open: open, hovered: hovered, closePopup: closePopup, dissolved: dissolved, icons: icon.NewLoader[iconKey](host, wmIcons)}
 	msg, err := win.RegisterWindowMessage("TaskbarCreated")
 	if err != nil {
 		return nil, err

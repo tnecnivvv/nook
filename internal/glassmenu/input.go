@@ -50,7 +50,7 @@ func (m *Menu) mouseUp(lParam uintptr) {
 func (m *Menu) key(vk uintptr) {
 	switch vk {
 	case win.VkEscape:
-		m.Close()
+		m.Cancel()
 	case win.VkUp:
 		m.move(-1)
 	case win.VkDown:

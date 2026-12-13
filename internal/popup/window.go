@@ -37,10 +37,10 @@ func registerClasses(instance uintptr) error {
 	return nil
 }
 
-// createWindows creates the hidden veil, a click on which closes the popup, and the hidden panel of pw x ph pixels.
+// createWindows creates the hidden veil, a click on which closes an open menu or else the popup, and the hidden panel of pw x ph pixels.
 func (p *Popup) createWindows(pw, ph int32) error {
 	var err error
-	if p.veil, err = glass.NewVeil(p.instance, p.work, p.Close); err != nil {
+	if p.veil, err = glass.NewVeil(p.instance, p.work, p.clickBeside); err != nil {
 		return err
 	}
 	p.panel, err = glass.NewWindow(p.instance, panelClass, win.WsExToolWindow|win.WsExTopmost, p.dark, p.x, p.y, pw, ph)
@@ -65,8 +65,17 @@ func panelWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		if wParam&0xFFFF == win.WaInactive {
 			p.deactivated()
 		} else {
-			p.lost = false
+			p.lost, p.marked = false, -1
+			win.InvalidateRect(p.panel)
 		}
+	case win.WmMouseActivate:
+		// a left click beside an open menu only closes the menu and starts nothing.
+		if p.menu.IsOpen() && uint32(lParam>>16&0xFFFF) == win.WmLButtonDown {
+			return win.MaActivateAndEat
+		}
+	case win.WmContextMenu:
+		p.contextMenu(lParam)
+		return 0
 	case win.WmKeyDown:
 		p.key(wParam)
 		return 0

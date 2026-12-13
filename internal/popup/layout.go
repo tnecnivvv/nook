@@ -51,6 +51,13 @@ func newGrid(n int) grid {
 	return grid{n: n, cols: cols, rows: rows, shown: min(max(rows, 1), maxRows), lines: 2}
 }
 
+// without returns the grid after one entry was removed; the columns and the shown rows stay, so the panel keeps its size.
+func (g grid) without() grid {
+	g.n--
+	g.rows = (g.n + g.cols - 1) / g.cols
+	return g
+}
+
 // size is the panel size in dip.
 func (g grid) size() (w, h float32) {
 	last := plateSize + labelGap + float32(g.lines)*lineH
@@ -191,7 +198,7 @@ func (g grid) at(x, y, scroll float32) int {
 
 // maxScroll is how far the content scrolls, 0 when all rows are shown.
 func (g grid) maxScroll() float32 {
-	return float32(g.rows-g.shown) * rowH
+	return float32(max(g.rows-g.shown, 0)) * rowH
 }
 
 func inside(r d2d.RectF, x, y float32) bool {

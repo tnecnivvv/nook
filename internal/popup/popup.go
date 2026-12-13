@@ -10,6 +10,7 @@ import (
 
 	"nook/internal/d2d"
 	"nook/internal/glass"
+	"nook/internal/glassmenu"
 	"nook/internal/stack"
 	"nook/internal/theme"
 	"nook/internal/win"
@@ -23,6 +24,8 @@ type Anchor interface {
 	Lift(on bool) // keeps the tile above the veil while the popup is open
 	Renamed()     // draws the tile's label again
 	Refresh()     // loads the tile's mini icons again
+	// Remove puts entry i back where it came from and dissolves the stack once less than two are left; taken runs when the shortcut left the stack, before nook asks explorer for anything.
+	Remove(i int, taken func())
 }
 
 type state int
@@ -72,6 +75,7 @@ type Popup struct {
 	focus          int  // entry with the keyboard focus
 	keys           bool // a key was pressed, so the focus shows
 	tracking       bool // WM_MOUSELEAVE is requested
+	marked         int  // entry whose menu is open, or -1
 	hint           int  // entry that says it could not be opened, or -1
 	launching      bool // a start runs
 	lost           bool // the panel lost the focus while a start ran and has not got it back
@@ -85,8 +89,10 @@ type Popup struct {
 
 	panel uintptr
 	veil  *glass.Veil
-	tip   *tooltip // nil while none shows
-	ed    *editor  // the title while it is renamed, else nil
+	menu  *glassmenu.Menu // the last menu opened on an entry, or nil
+	tip   *tooltip        // nil while none shows
+	ed    *editor         // the title while it is renamed, else nil
+	glide *glide          // nil while every entry is in its place
 	gfx   *graphics
 }
 
@@ -157,6 +163,14 @@ func (p *Popup) Preload(a Anchor) {
 	p.icons.want(a.Stack(), int(px(iconSize, a.DPI())))
 }
 
+// Forget drops the kept icons of a stack that was dissolved; it does nothing on a nil popup.
+func (p *Popup) Forget(s *stack.Stack) {
+	if p == nil {
+		return
+	}
+	p.icons.forget(s.ID)
+}
+
 // Open opens the popup of a tile, or closes it when it is open; a stack without shortcuts opens nothing, and it does nothing on a nil popup.
 func (p *Popup) Open(a Anchor) {
 	if p == nil {
@@ -182,6 +196,7 @@ func (p *Popup) Close() {
 	}
 	p.finishEdit(true)
 	p.hideTip()
+	p.closeMenu()
 	if !p.animate {
 		p.destroy()
 		return
@@ -265,6 +280,7 @@ func (p *Popup) open(a Anchor) error {
 	p.ax, p.ay = anchor(tile, p.x, p.y, right, p.w, p.h, dpi)
 	p.scroll, p.seq = 0, p.seq+1
 	p.hover, p.pressed, p.focus, p.keys, p.tracking, p.hint, p.lost = -1, -1, -1, false, false, -1, false
+	p.marked = -1
 	p.barOn, p.barWide, p.dragging = false, false, false
 	p.iconSize = int(px(iconSize, dpi))
 	p.icons.prune(s, p.iconSize)
@@ -334,9 +350,7 @@ func (p *Popup) newGraphics(pw, ph int32) error {
 	for i := range p.names {
 		p.makeBitmap(i)
 	}
-	if g.sheet, err = newSheet(g.panel, p.g, p.dpi); err != nil {
-		log.Printf("popup picture: %v", err)
-	}
+	p.renewSheet()
 	return nil
 }
 
@@ -344,6 +358,8 @@ func (p *Popup) newGraphics(pw, ph int32) error {
 func (p *Popup) destroy() {
 	p.finishEdit(true)
 	p.hideTip()
+	p.closeMenu()
+	p.glide = nil
 	if p.gfx != nil {
 		for _, b := range p.gfx.icons {
 			b.Release()

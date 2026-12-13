@@ -25,6 +25,10 @@ func (t *Tile) Lift(on bool) {
 	} else if t.m.lifted == t {
 		t.m.lifted = nil
 	}
+	// a popup that dissolved its stack zooms out after the tile is gone.
+	if t.hwnd == 0 {
+		return
+	}
 	if err := win.SetWindowPos(t.hwnd, t.m.zAfter(t), 0, 0, 0, 0, win.SwpNoMove|win.SwpNoSize|win.SwpNoActivate); err != nil {
 		log.Printf("tile %s lift: %v", t.stack.ID, err)
 	}

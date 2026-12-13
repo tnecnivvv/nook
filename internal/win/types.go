@@ -157,8 +157,9 @@ const (
 	WmNcActivate        = 0x0086
 	WmCaptureChanged    = 0x0215
 
-	MaNoActivate  = 3
-	HtTransparent = ^uintptr(0)
+	MaActivateAndEat = 2
+	MaNoActivate     = 3
+	HtTransparent    = ^uintptr(0)
 
 	SwHide           = 0
 	SwShowNoActivate = 4

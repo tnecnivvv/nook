@@ -81,6 +81,10 @@ func (p *Popup) paintPanel() {
 	// scrolled by whole pixels, so icons and names look the same at every offset.
 	scroll := whole(p.scroll, p.dpi)
 	from, to := p.g.inView(scroll)
+	if p.glide != nil {
+		// the first entry in sight can still be on its way into the row above.
+		from = max(from-1, 0)
+	}
 	p.fillSheet(from, to, pal)
 	t := p.gfx.panel
 	alpha := float32(p.e)
@@ -90,7 +94,8 @@ func (p *Popup) paintPanel() {
 	t.SetTransform(v.s, v.x, v.y)
 	err := p.drawTitle(pal, alpha)
 	t.PushClip(p.g.clip())
-	if s := p.gfx.sheet; s != nil {
+	s := p.gfx.sheet
+	if s != nil && p.glide == nil {
 		sv := v.shift(0, -scroll)
 		t.SetTransform(sv.s, sv.x, sv.y)
 		for _, r := range p.g.rest(from, to, p.live) {
@@ -98,10 +103,20 @@ func (p *Popup) paintPanel() {
 		}
 	}
 	for i := from; i < to; i++ {
-		if p.gfx.sheet != nil && !p.live(i) {
+		iv := v
+		if p.glide != nil {
+			dx, dy := p.glide.offset(p.g, i)
+			iv = v.shift(whole(dx, p.dpi), whole(dy, p.dpi))
+		}
+		if s != nil && !p.live(i) {
+			if p.glide != nil {
+				sv := iv.shift(0, -scroll)
+				t.SetTransform(sv.s, sv.x, sv.y)
+				s.draw(t, p.g.slot(i), alpha)
+			}
 			continue
 		}
-		if e := p.drawEntry(t, i, v, scroll, pal, alpha, true); err == nil {
+		if e := p.drawEntry(t, i, iv, scroll, pal, alpha, true); err == nil {
 			err = e
 		}
 	}
@@ -117,9 +132,9 @@ func (p *Popup) paintPanel() {
 	}
 }
 
-// live reports whether entry i looks different from its picture: hovered, pressed, focused or with the hint.
+// live reports whether entry i looks different from its picture: hovered, pressed, focused, with its menu open or with the hint.
 func (p *Popup) live(i int) bool {
-	return p.hover == i && (p.pressed < 0 || p.pressed == i) || p.keys && p.focus == i || p.hint == i
+	return p.hover == i && (p.pressed < 0 || p.pressed == i) || p.keys && p.focus == i || p.marked == i || p.hint == i
 }
 
 // drawTitle draws the stack's name, a dimmed placeholder for a stack without one, or the field while it is renamed.
@@ -148,7 +163,7 @@ func (p *Popup) drawBar(pal palette, alpha float32) {
 	p.gfx.panel.FillRoundedRect(r, (r.Right-r.Left)/2, fade(pal.bar, alpha))
 }
 
-// drawEntry draws the plate, the icon and the name of entry i into t; a live one also shows its state: a hovered plate grows, a pressed one shrinks and darkens, the focus has a ring, and the hint takes the place of the name after a failed start.
+// drawEntry draws the plate, the icon and the name of entry i into t; a live one also shows its state: a hovered plate and one with its menu open grow, a pressed one shrinks and darkens, the focus has a ring, and the hint takes the place of the name after a failed start.
 func (p *Popup) drawEntry(t *d2d.Target, i int, v view, scroll float32, pal palette, alpha float32, live bool) error {
 	pl, lb := p.g.plate(i), p.g.label(i)
 	sv := v.shift(0, -scroll)
@@ -156,7 +171,7 @@ func (p *Popup) drawEntry(t *d2d.Target, i int, v view, scroll float32, pal pale
 	switch {
 	case pressed:
 		scale = pressScale
-	case live && p.hover == i && p.pressed < 0:
+	case live && (p.hover == i || p.marked == i) && p.pressed < 0:
 		scale = hoverScale
 	}
 	pv := sv.around((pl.Left+pl.Right)/2, (pl.Top+pl.Bottom)/2, scale)

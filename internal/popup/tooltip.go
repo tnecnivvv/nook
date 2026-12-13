@@ -40,7 +40,7 @@ func (p *Popup) measureCut() {
 // hoverChanged hides the tooltip and, over an entry with a cut name, starts the wait before it shows.
 func (p *Popup) hoverChanged() {
 	p.hideTip()
-	if p.hover < 0 || p.cut[p.hover] == 0 {
+	if p.hover < 0 || p.cut[p.hover] == 0 || p.menu.IsOpen() {
 		return
 	}
 	if err := win.SetTimer(p.panel, tipTimer, win.GetDoubleClickTime()); err != nil {
