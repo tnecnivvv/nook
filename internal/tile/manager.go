@@ -6,6 +6,7 @@ import (
 
 	"nook/internal/d2d"
 	"nook/internal/desktop"
+	"nook/internal/glass"
 	"nook/internal/icon"
 	"nook/internal/stack"
 	"nook/internal/theme"
@@ -236,7 +237,7 @@ func (m *Manager) Graphics() (*d2d.Factory, *d2d.WriteFactory) {
 func (m *Manager) setDark(dark bool) {
 	m.dark = dark
 	for _, t := range m.tiles {
-		if err := win.DwmSetWindowAttribute(t.hwnd, win.DwmwaUseImmersiveDarkMode, flag(dark)); err != nil {
+		if err := glass.SetDark(t.hwnd, dark); err != nil {
 			log.Printf("tile %s theme: %v", t.stack.ID, err)
 		}
 		win.InvalidateRect(t.hwnd)

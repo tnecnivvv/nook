@@ -49,7 +49,7 @@ func (p *Popup) step() bool {
 
 // redraw sets the veil and paints the panel right away, so a frame is done before the wait for the display.
 func (p *Popup) redraw() {
-	p.dim()
+	p.veil.SetLevel(p.e)
 	win.InvalidateRect(p.panel)
 	win.UpdateWindow(p.panel)
 }

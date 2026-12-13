@@ -3,6 +3,7 @@ package traymenu
 import (
 	"golang.org/x/sys/windows"
 
+	"nook/internal/glass"
 	"nook/internal/win"
 )
 
@@ -35,32 +36,15 @@ func (m *Menu) createWindow() error {
 		exStyle |= win.WsExLayered
 		y += m.px(slide)
 	}
-	hwnd, err := win.CreateWindowEx(exStyle, className, "", win.WsPopup, m.x, y, m.w, m.h, 0, m.instance)
+	hwnd, err := glass.NewWindow(m.instance, className, exStyle, m.dark, m.x, y, m.w, m.h)
 	if err != nil {
 		return err
 	}
 	m.hwnd = hwnd
 	if m.animate {
-		if err := win.SetLayeredWindowAttributes(hwnd, 0); err != nil {
-			return err
-		}
+		return win.SetLayeredWindowAttributes(hwnd, 0)
 	}
-	dark := uint32(0)
-	if m.dark {
-		dark = 1
-	}
-	attrs := [][2]uint32{
-		{win.DwmwaTransitionsForceDisabled, 1},
-		{win.DwmwaUseImmersiveDarkMode, dark},
-		{win.DwmwaWindowCornerPreference, win.DwmwcpRound},
-		{win.DwmwaSystemBackdropType, win.DwmsbtTransientWindow},
-	}
-	for _, a := range attrs {
-		if err := win.DwmSetWindowAttribute(hwnd, a[0], a[1]); err != nil {
-			return err
-		}
-	}
-	return win.DwmExtendFrameIntoClientArea(hwnd, &win.Margins{Left: -1, Right: -1, Top: -1, Bottom: -1})
+	return nil
 }
 
 // place sizes the menu for the monitor of the anchor and puts it above the anchor, inside the work area.

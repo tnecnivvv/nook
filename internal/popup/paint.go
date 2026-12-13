@@ -7,9 +7,8 @@ import (
 	"nook/internal/win"
 )
 
-// look of the veil and the entries, in dip where it is a size.
+// look of the entries, in dip where it is a size.
 const (
-	scrimDim   = 0.30 // black over the desktop when the popup is fully open
 	hoverScale = 1.05
 	pressScale = 0.95
 	ringRadius = 18
@@ -68,13 +67,6 @@ func (p *Popup) palette() palette {
 func fade(c d2d.ColorF, a float32) d2d.ColorF {
 	c.A *= a
 	return c
-}
-
-// dim darkens the desktop as far as the popup is open; windows blends the black veil over it, so nothing is drawn again.
-func (p *Popup) dim() {
-	if err := win.SetLayeredWindowAttributes(p.scrim, byte(scrimDim*p.e*255+0.5)); err != nil {
-		log.Printf("popup veil: %v", err)
-	}
 }
 
 // paintPanel draws the tint, the title, the entries and the scroll bar, zoomed and faded by how far the popup is open.

@@ -5,6 +5,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"nook/internal/glass"
 	"nook/internal/win"
 )
 
@@ -30,28 +31,12 @@ func registerClass(instance uintptr, name string, proc uintptr) error {
 
 // createWindow creates the hidden tile window with acrylic, round corners and the dark or light frame.
 func (t *Tile) createWindow() error {
-	hwnd, err := win.CreateWindowEx(win.WsExToolWindow|win.WsExNoActivate, tileClass, "", win.WsPopup, t.x, t.y, t.size, t.size, 0, t.m.instance)
+	hwnd, err := glass.NewWindow(t.m.instance, tileClass, win.WsExToolWindow|win.WsExNoActivate, t.m.dark, t.x, t.y, t.size, t.size)
 	if err != nil {
 		return err
 	}
 	t.hwnd = hwnd
 	tiles[hwnd] = t
-	attrs := [][2]uint32{
-		{win.DwmwaTransitionsForceDisabled, 1},
-		{win.DwmwaUseImmersiveDarkMode, flag(t.m.dark)},
-		{win.DwmwaWindowCornerPreference, win.DwmwcpRound},
-		{win.DwmwaSystemBackdropType, win.DwmsbtTransientWindow},
-	}
-	for _, a := range attrs {
-		if err := win.DwmSetWindowAttribute(hwnd, a[0], a[1]); err != nil {
-			return err
-		}
-	}
-	if err := win.DwmExtendFrameIntoClientArea(hwnd, &win.Margins{Left: -1, Right: -1, Top: -1, Bottom: -1}); err != nil {
-		return err
-	}
-	// dwm shows acrylic only on active windows, and this one is never activated.
-	win.SendMessage(hwnd, win.WmNcActivate, 1, 0)
 	return nil
 }
 
@@ -68,14 +53,6 @@ func show(hwnd uintptr) {
 	if err := win.SetWindowPos(hwnd, win.HwndBottom, 0, 0, 0, 0, win.SwpNoMove|win.SwpNoSize|win.SwpNoActivate|win.SwpShowWindow); err != nil {
 		log.Printf("tile show: %v", err)
 	}
-}
-
-// flag turns a bool into the 4 byte BOOL that dwm attributes take.
-func flag(b bool) uint32 {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 func tileWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {

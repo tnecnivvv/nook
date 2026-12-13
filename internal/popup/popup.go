@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"nook/internal/d2d"
+	"nook/internal/glass"
 	"nook/internal/stack"
 	"nook/internal/theme"
 	"nook/internal/win"
@@ -82,10 +83,11 @@ type Popup struct {
 	dragY    float32 // where the thumb was grabbed, in dip
 	dragFrom float32 // content offset when the thumb was grabbed
 
-	panel, scrim uintptr
-	tip          *tooltip // nil while none shows
-	ed           *editor  // the title while it is renamed, else nil
-	gfx          *graphics
+	panel uintptr
+	veil  *glass.Veil
+	tip   *tooltip // nil while none shows
+	ed    *editor  // the title while it is renamed, else nil
+	gfx   *graphics
 }
 
 // graphics are the direct2d objects of one open popup.
@@ -273,13 +275,13 @@ func (p *Popup) open(a Anchor) error {
 	if err := p.newGraphics(pw, ph); err != nil {
 		return err
 	}
-	win.ShowWindow(p.scrim, win.SwShowNoActivate)
+	p.veil.Show()
 	a.Lift(true)
 	win.ShowWindow(p.panel, win.SwShow)
 	win.SetForegroundWindow(p.panel)
 	if !p.animate {
 		p.st, p.e = open, 1
-		p.dim()
+		p.veil.SetLevel(1)
 		return nil
 	}
 	p.e = 0
@@ -351,17 +353,16 @@ func (p *Popup) destroy() {
 		p.gfx.panel.Release()
 		p.gfx = nil
 	}
-	panel, scrim := p.panel, p.scrim
-	// cleared first, so the messages DestroyWindow sends no longer reach the popup.
-	p.panel, p.scrim = 0, 0
-	for _, h := range []uintptr{panel, scrim} {
-		if h == 0 {
-			continue
-		}
-		if err := win.DestroyWindow(h); err != nil {
+	panel := p.panel
+	if panel != 0 {
+		// cleared first, so the messages DestroyWindow sends no longer reach the popup.
+		p.panel = 0
+		if err := win.DestroyWindow(panel); err != nil {
 			log.Printf("popup destroy: %v", err)
 		}
 	}
+	p.veil.Destroy()
+	p.veil = nil
 	if p.a != nil {
 		p.a.Lift(false)
 	}
