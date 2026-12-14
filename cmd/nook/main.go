@@ -41,10 +41,8 @@ func main() {
 }
 
 func run() int {
-	if f, err := app.OpenLog(); err != nil {
+	if err := app.OpenLog(); err != nil {
 		log.SetOutput(io.Discard)
-	} else {
-		defer func() { _ = f.Close() }()
 	}
 
 	only, err := app.Acquire()
@@ -146,21 +144,15 @@ func runUninstall() int {
 	}
 	renames, err := uninstall.Run()
 	if err != nil {
-		return fail(err)
+		message(uninstall.Report(renames, err), windows.MB_ICONERROR)
+		return 1
 	}
-	text := "Nook was removed. All shortcuts are back on the desktop."
-	if len(renames) > 0 {
-		text += "\n\nThese names were taken, so the shortcuts got new ones:"
-		for _, r := range renames {
-			text += "\n" + r.Old + " is now " + r.New
-		}
-	}
-	message(text, windows.MB_ICONINFORMATION)
+	message(uninstall.Report(renames, nil), windows.MB_ICONINFORMATION)
 	return 0
 }
 
 func fail(err error) int {
-	message("Nook could not be removed completely. Shortcuts that did not move back are still in %LOCALAPPDATA%\\Nook\\stacks.\n\n"+err.Error(), windows.MB_ICONERROR)
+	message(uninstall.Report(nil, err), windows.MB_ICONERROR)
 	return 1
 }
 

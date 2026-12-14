@@ -45,13 +45,12 @@ func (s *Stack) dissolve(desk string) ([]Back, error) {
 	return backs, errors.Join(append(errs, s.remove())...)
 }
 
-// remove deletes the empty stack: items first, so a folder that still holds files keeps its stack.json.
+// remove deletes the empty stack or what is left of one: items first, so a folder that still holds files keeps its stack.json.
 func (s *Stack) remove() error {
-	if err := os.Remove(filepath.Join(s.dir, itemsDir)); err != nil {
-		return err
-	}
-	if err := os.Remove(filepath.Join(s.dir, jsonName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	for _, name := range []string{itemsDir, jsonName, jsonTmp} {
+		if err := os.Remove(filepath.Join(s.dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return os.Remove(s.dir)
 }

@@ -14,14 +14,14 @@ import (
 // maxLogSize is the size above which the log starts empty again.
 const maxLogSize = 1 << 20
 
-// OpenLog sends the standard logger to %LOCALAPPDATA%\Nook\debug.log.
-func OpenLog() (*os.File, error) {
+// OpenLog sends the standard logger and the trace of a crash to %LOCALAPPDATA%\Nook\debug.log.
+func OpenLog() error {
 	dir, err := DataDir()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
+		return err
 	}
 	path := filepath.Join(dir, "debug.log")
 	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
@@ -30,12 +30,17 @@ func OpenLog() (*os.File, error) {
 	}
 	f, err := os.OpenFile(path, flags, 0o644)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	// on a windows that isn't english, log's own timestamps search the registry for the time zone, about 40 ms at every start.
 	log.SetFlags(0)
 	log.SetOutput(stamped{f})
-	return f, nil
+	// go prints the reason of a crash to stderr, which a program without a console does not have.
+	if err := windows.SetStdHandle(windows.STD_ERROR_HANDLE, windows.Handle(f.Fd())); err != nil {
+		log.Printf("crash output: %v", err)
+	}
+	// the file stays open until the process ends, because go prints the trace of a crash after all deferred calls.
+	return nil
 }
 
 // stamped writes every log line with the local date and time in front.
