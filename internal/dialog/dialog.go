@@ -29,7 +29,11 @@ const (
 type Question struct {
 	Title, Text string
 	Action      string // text of the button that says yes
+	Danger      bool   // the action destroys something, so its text is red
 	Run         func() // runs after the dialog is gone when the answer was yes
+
+	Owner uintptr // window that gets the focus back after the answer, or 0
+	Away  func()  // runs when another window than the owner takes the focus, or nil
 }
 
 // Dialog is a question with two buttons; while closed it holds no window and no graphics.
@@ -92,7 +96,7 @@ func (d *Dialog) answer(yes bool) {
 	if d.st == closed || d.st == closing {
 		return
 	}
-	d.yes = yes
+	d.yes, d.st = yes, closing
 	if !d.animate {
 		d.finish()
 		return
@@ -100,8 +104,25 @@ func (d *Dialog) answer(yes bool) {
 	d.start(closing)
 }
 
-// finish removes the dialog and runs the action when the answer was yes.
+// deactivated answers with no when the window to takes the focus; an answer given before stays.
+func (d *Dialog) deactivated(to uintptr) {
+	away := d.q.Away
+	if to == d.q.Owner {
+		away = nil
+	}
+	// the focus is somewhere else now, so finish must not take it back.
+	d.q.Owner = 0
+	d.answer(false)
+	if away != nil {
+		away()
+	}
+}
+
+// finish gives the focus back to the owner, because windows picks any window once the dialog is gone, removes the dialog and runs the action when the answer was yes.
 func (d *Dialog) finish() {
+	if d.q.Owner != 0 {
+		win.SetForegroundWindow(d.q.Owner)
+	}
 	yes, run := d.yes, d.q.Run
 	d.Destroy()
 	if yes {

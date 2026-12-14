@@ -1,11 +1,14 @@
 package popup
 
 import (
+	"fmt"
 	"math"
 	"slices"
 
+	"nook/internal/dialog"
 	"nook/internal/glassmenu"
 	"nook/internal/stack"
+	"nook/internal/target"
 	"nook/internal/win"
 )
 
@@ -37,7 +40,11 @@ func (p *Popup) contextMenu(lParam uintptr) {
 	p.hideTip()
 	p.closeMenu()
 	seq, file := p.seq, p.a.Stack().Items[i].File
-	p.menu = glassmenu.New(p.instance, "", glassmenu.Item{Glyph: "", Text: "Remove from stack", Run: func() { p.remove(seq, file) }})
+	items := []glassmenu.Item{{Glyph: "", Text: "Remove from stack", Run: func() { p.remove(seq, file) }}}
+	if p.states[i] != target.Alive {
+		items = append(items, glassmenu.Item{Glyph: "\uE74D", Text: "Delete", Run: func() { p.askDelete(seq, file) }})
+	}
+	p.menu = glassmenu.New(p.instance, "", items...)
 	p.menu.Attach(p.panel, p.deactivated)
 	p.marked = i
 	p.menu.Open(at, keyboard)
@@ -74,7 +81,51 @@ func (p *Popup) remove(seq int, file string) {
 	}
 }
 
+// askDelete asks before a dead shortcut goes to the recycle bin; it does nothing once the popup of opening seq is closing or closed.
+func (p *Popup) askDelete(seq int, file string) {
+	if p.st != open || p.seq != seq {
+		return
+	}
+	i := p.indexOf(file)
+	if i < 0 {
+		return
+	}
+	a, r := p.a, p.a.Rect()
+	p.asking = true
+	p.dialog.Ask(win.Point{X: (r.Left + r.Right) / 2, Y: (r.Top + r.Bottom) / 2}, dialog.Question{
+		Title:  fmt.Sprintf("Delete \"%s\"?", p.names[i]),
+		Text:   "The shortcut goes to the Recycle Bin.",
+		Action: "Delete",
+		Danger: true,
+		Run:    func() { p.delete(a, seq, file) },
+		Owner:  p.panel,
+		Away: func() {
+			p.asking = false
+			p.deactivated()
+		},
+	})
+	if !p.dialog.IsOpen() {
+		p.asking = false
+	}
+}
+
+// delete moves a shortcut of the stack of a to the recycle bin, also when the popup of opening seq closed since the answer.
+func (p *Popup) delete(a Anchor, seq int, file string) {
+	i := indexIn(a.Stack(), file)
+	if i < 0 {
+		return
+	}
+	a.Delete(i, func() {
+		if p.st == open && p.seq == seq {
+			p.dropEntry(i)
+		}
+	})
+}
+
 // indexOf returns the entry of a shortcut in the open stack, or -1 when it is no longer there.
-func (p *Popup) indexOf(file string) int {
-	return slices.IndexFunc(p.a.Stack().Items, func(it stack.Item) bool { return it.File == file })
+func (p *Popup) indexOf(file string) int { return indexIn(p.a.Stack(), file) }
+
+// indexIn returns the place of a shortcut in a stack, or -1.
+func indexIn(s *stack.Stack, file string) int {
+	return slices.IndexFunc(s.Items, func(it stack.Item) bool { return it.File == file })
 }

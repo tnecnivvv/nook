@@ -76,8 +76,27 @@ func (t *Tile) Remove(i int, taken func()) {
 		t.m.notify(file + staysText)
 		return
 	}
+	t.left(file, []stack.Back{b}, taken)
+}
+
+// Delete moves shortcut i to the recycle bin and dissolves the stack once less than two are left; taken runs when the shortcut left the stack, before nook asks explorer for anything.
+func (t *Tile) Delete(i int, taken func()) {
+	file, n := t.stack.Items[i].File, len(t.stack.Items)
+	if err := t.stack.Delete(i); err != nil {
+		log.Printf("tile %s delete: %v", t.stack.ID, err)
+	}
+	// an error can also mean that only saving failed.
+	if len(t.stack.Items) == n {
+		t.m.notify(file + " could not be deleted and stays in the stack.")
+		return
+	}
+	t.left(file, nil, taken)
+}
+
+// left finishes after shortcut file left the stack, with backs when it went back where it came from: less than two that are left dissolve the stack.
+func (t *Tile) left(file string, backs []stack.Back, taken func()) {
+	delete(t.states, file)
 	if len(t.stack.Items) > 1 {
-		backs := []stack.Back{b}
 		t.settle(backs, strings.Join(renamed(backs), "\n"), taken)
 		return
 	}
@@ -86,7 +105,7 @@ func (t *Tile) Remove(i int, taken func()) {
 		log.Printf("tile %s dissolve: %v", t.stack.ID, err)
 	}
 	// the last shortcut goes first, so it gets the cell of the tile.
-	backs := append(last, b)
+	backs = append(last, backs...)
 	t.settle(backs, dissolveReport(backs, t.stack.Items, t.stack.Gone()), taken)
 }
 

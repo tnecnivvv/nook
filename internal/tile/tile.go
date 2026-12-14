@@ -20,10 +20,13 @@ type Tile struct {
 
 	target *d2d.Target
 	icons  [9]*d2d.Bitmap
+	files  [9]string // shortcuts the icons belong to
 	label  *label
 
 	iconSeq   int // counts the loadIcons calls, so icons of an older one are told apart
 	iconsLeft int // icons the last loadIcons call still waits for
+
+	states states
 
 	hover    bool      // mouse is over the tile
 	pressed  bool      // left button went down on the tile
@@ -41,7 +44,7 @@ type Tile struct {
 
 // newTile creates and shows the tile of a stack at a spot.
 func (m *Manager) newTile(s *stack.Stack, at spot) (*Tile, error) {
-	t := &Tile{m: m, stack: s, dpi: at.dpi, size: px(m.lay.icon, at.dpi), x: at.x, y: at.y}
+	t := &Tile{m: m, stack: s, dpi: at.dpi, size: px(m.lay.icon, at.dpi), x: at.x, y: at.y, states: states{}}
 	if err := t.createWindow(); err != nil {
 		t.destroy()
 		return nil, err

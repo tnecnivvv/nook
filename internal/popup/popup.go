@@ -9,9 +9,11 @@ import (
 	"time"
 
 	"nook/internal/d2d"
+	"nook/internal/dialog"
 	"nook/internal/glass"
 	"nook/internal/glassmenu"
 	"nook/internal/stack"
+	"nook/internal/target"
 	"nook/internal/theme"
 	"nook/internal/win"
 )
@@ -26,6 +28,9 @@ type Anchor interface {
 	Refresh()     // loads the tile's mini icons again
 	// Remove puts entry i back where it came from and dissolves the stack once less than two are left; taken runs when the shortcut left the stack, before nook asks explorer for anything.
 	Remove(i int, taken func())
+	Delete(i int, taken func()) // like Remove, but entry i goes to the recycle bin
+	State(i int) target.State   // what the last check said about entry i
+	Check()                     // checks all entries in the background; the popup gets new states through Checked
 }
 
 type state int
@@ -42,11 +47,13 @@ type Popup struct {
 	host, instance uintptr
 	factory        *d2d.Factory
 	write          *d2d.WriteFactory
+	dialog         *dialog.Dialog // shared with the tiles
 	titleFormat    *d2d.TextFormat
 	labelFormat    *d2d.TextFormat
 	hintFormat     *d2d.TextFormat
 	tipFormat      *d2d.TextFormat
 	editFormat     *d2d.TextFormat
+	badgeFormat    *d2d.TextFormat
 	taskbarCreated uint32
 	icons          *iconCache
 	launched       chan launchResult
@@ -67,15 +74,18 @@ type Popup struct {
 	e         float64 // how far open, 0 to 1
 	scroll    float32 // content offset in dip
 	names     []string
-	cut       []int // label lines an entry shows of a name that is cut, so it gets a tooltip below them, or 0
-	iconSize  int   // icon size in pixels
-	seq       int   // counts the openings, so a late start result finds out whether its popup is still open
+	lines     []int          // label lines every entry shows of its name
+	cut       []bool         // names that do not fit in their labels, so they get a tooltip
+	states    []target.State // what is known about the target of every entry
+	iconSize  int            // icon size in pixels
+	seq       int            // counts the openings, so a late start result finds out whether its popup is still open
 
 	hover, pressed int  // entry under the mouse and entry the left button went down on, or -1
 	focus          int  // entry with the keyboard focus
 	keys           bool // a key was pressed, so the focus shows
 	tracking       bool // WM_MOUSELEAVE is requested
 	marked         int  // entry whose menu is open, or -1
+	asking         bool // a question about an entry has the focus
 	hint           int  // entry that says it could not be opened, or -1
 	launching      bool // a start runs
 	lost           bool // the panel lost the focus while a start ran and has not got it back
@@ -110,11 +120,12 @@ var (
 	labelFormat = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Wrap: true, Ellipsis: true}
 	hintFormat  = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Middle: true, Ellipsis: true}
 	tipFormat   = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Wrap: true}
+	badgeFormat = d2d.Format{Family: "Segoe Fluent Icons", Size: 12, Weight: d2d.Regular, Center: true, Middle: true}
 	editFormat  = d2d.Format{Family: "Segoe UI Variable Display", Size: 20, Weight: d2d.Semibold, Middle: true}
 )
 
-// New prepares the popup with the factories it shares with the tiles; host is the hidden window that gets the popup's messages.
-func New(host, instance uintptr, factory *d2d.Factory, write *d2d.WriteFactory) (*Popup, error) {
+// New prepares the popup with the factories and the dialog it shares with the tiles; host is the hidden window that gets the popup's messages.
+func New(host, instance uintptr, factory *d2d.Factory, write *d2d.WriteFactory, dlg *dialog.Dialog) (*Popup, error) {
 	if factory == nil || write == nil {
 		return nil, errors.New("no graphics to draw the popup with")
 	}
@@ -125,34 +136,25 @@ func New(host, instance uintptr, factory *d2d.Factory, write *d2d.WriteFactory) 
 	if err := registerClasses(instance); err != nil {
 		return nil, err
 	}
-	p := &Popup{host: host, instance: instance, factory: factory, write: write, taskbarCreated: msg, icons: newIconCache(host), launched: make(chan launchResult, 1)}
-	if p.titleFormat, err = write.NewFormat(titleFormat); err != nil {
-		return nil, err
-	}
-	if p.labelFormat, err = write.NewFormat(labelFormat); err != nil {
-		p.titleFormat.Release()
-		return nil, err
-	}
-	if p.hintFormat, err = write.NewFormat(hintFormat); err != nil {
-		p.titleFormat.Release()
-		p.labelFormat.Release()
-		return nil, err
-	}
-	if p.tipFormat, err = write.NewFormat(tipFormat); err != nil {
-		p.titleFormat.Release()
-		p.labelFormat.Release()
-		p.hintFormat.Release()
-		return nil, err
-	}
-	if p.editFormat, err = write.NewFormat(editFormat); err != nil {
-		p.titleFormat.Release()
-		p.labelFormat.Release()
-		p.hintFormat.Release()
-		p.tipFormat.Release()
-		return nil, err
+	p := &Popup{host: host, instance: instance, factory: factory, write: write, dialog: dlg, taskbarCreated: msg, icons: newIconCache(host), launched: make(chan launchResult, 1)}
+	for _, f := range []struct {
+		to  **d2d.TextFormat
+		def d2d.Format
+	}{{&p.titleFormat, titleFormat}, {&p.labelFormat, labelFormat}, {&p.hintFormat, hintFormat}, {&p.tipFormat, tipFormat}, {&p.editFormat, editFormat}, {&p.badgeFormat, badgeFormat}} {
+		if *f.to, err = write.NewFormat(f.def); err != nil {
+			p.releaseFormats()
+			return nil, err
+		}
 	}
 	current = p
 	return p, nil
+}
+
+func (p *Popup) releaseFormats() {
+	for _, f := range []**d2d.TextFormat{&p.titleFormat, &p.labelFormat, &p.hintFormat, &p.tipFormat, &p.editFormat, &p.badgeFormat} {
+		(*f).Release()
+		*f = nil
+	}
 }
 
 // Preload loads the popup icons of a tile's stack in the background, at the size for the tile's monitor; it does nothing on a nil popup.
@@ -169,6 +171,28 @@ func (p *Popup) Forget(s *stack.Stack) {
 		return
 	}
 	p.icons.forget(s.ID)
+}
+
+// Checked takes over new states of the open stack's entries from its tile; it does nothing on a nil popup or for another tile.
+func (p *Popup) Checked(a Anchor) {
+	// with an entry less the popup zooms out and no longer matches the stack.
+	if p == nil || p.gfx == nil || p.a != a || len(p.states) != len(a.Stack().Items) {
+		return
+	}
+	for i := range p.states {
+		st := a.State(i)
+		if st == p.states[i] {
+			continue
+		}
+		p.states[i] = st
+		if p.gfx.sheet != nil {
+			p.gfx.sheet.drawn[i] = false
+		}
+		if p.hover == i {
+			p.hoverChanged()
+		}
+	}
+	win.InvalidateRect(p.panel)
 }
 
 // Open opens the popup of a tile, or closes it when it is open; a stack without shortcuts opens nothing, and it does nothing on a nil popup.
@@ -210,12 +234,7 @@ func (p *Popup) Destroy() {
 		return
 	}
 	p.destroy()
-	p.titleFormat.Release()
-	p.labelFormat.Release()
-	p.hintFormat.Release()
-	p.tipFormat.Release()
-	p.editFormat.Release()
-	p.titleFormat, p.labelFormat, p.hintFormat, p.tipFormat, p.editFormat = nil, nil, nil, nil, nil
+	p.releaseFormats()
 	if current == p {
 		current = nil
 	}
@@ -267,8 +286,10 @@ func (p *Popup) open(a Anchor) error {
 	}
 	p.a, p.dpi, p.work, p.dark, p.animate = a, dpi, mi.Work, theme.IsDark(), win.AnimationsEnabled()
 	p.names = make([]string, len(s.Items))
+	p.states = make([]target.State, len(s.Items))
 	for i, it := range s.Items {
 		p.names[i] = strings.TrimSuffix(it.File, filepath.Ext(it.File))
+		p.states[i] = a.State(i)
 	}
 	p.g = newGrid(len(s.Items))
 	p.g.lines = p.lastLines()
@@ -280,7 +301,7 @@ func (p *Popup) open(a Anchor) error {
 	p.ax, p.ay = anchor(tile, p.x, p.y, right, p.w, p.h, dpi)
 	p.scroll, p.seq = 0, p.seq+1
 	p.hover, p.pressed, p.focus, p.keys, p.tracking, p.hint, p.lost = -1, -1, -1, false, false, -1, false
-	p.marked = -1
+	p.marked, p.asking = -1, false
 	p.barOn, p.barWide, p.dragging = false, false, false
 	p.iconSize = int(px(iconSize, dpi))
 	p.icons.prune(s, p.iconSize)
@@ -291,6 +312,7 @@ func (p *Popup) open(a Anchor) error {
 	if err := p.newGraphics(pw, ph); err != nil {
 		return err
 	}
+	a.Check()
 	p.veil.Show()
 	a.Lift(true)
 	win.ShowWindow(p.panel, win.SwShow)

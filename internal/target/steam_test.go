@@ -46,7 +46,7 @@ func TestUninstalled(t *testing.T) {
 		name  string
 		libs  []string
 		id    uint32
-		fixed bool
+		judge bool
 		want  bool
 	}{
 		{"in the second library", []string{a, b}, 10, true, false},
@@ -54,11 +54,11 @@ func TestUninstalled(t *testing.T) {
 		{"part of another id", []string{a, b}, 1, true, true},
 		{"steam not installed", nil, 20, true, false},
 		{"a library folder was deleted", []string{a, gone}, 20, true, true},
-		{"a library is on a drive that is not there", []string{a, gone}, 20, false, false},
+		{"a library is on a network drive that is not there", []string{a, gone}, 20, false, false},
 		{"installed, another library is not there", []string{gone, b}, 10, false, false},
 	}
 	for _, tt := range tests {
-		if got := uninstalled(tt.libs, tt.id, func(string) bool { return tt.fixed }); got != tt.want {
+		if got := uninstalled(tt.libs, tt.id, func(string) bool { return tt.judge }); got != tt.want {
 			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
 		}
 	}

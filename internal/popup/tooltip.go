@@ -2,9 +2,11 @@ package popup
 
 import (
 	"log"
+	"strings"
 
 	"nook/internal/d2d"
 	"nook/internal/glass"
+	"nook/internal/target"
 	"nook/internal/win"
 )
 
@@ -16,31 +18,47 @@ const (
 	tipGap  = 4   // between the last shown line of the label and the tooltip
 )
 
-// tooltip is the glass window that shows the full name of an entry whose label is cut.
+// tooltip is the glass window that shows the full name of an entry whose label is cut and what is wrong with a dead one.
 type tooltip struct {
 	hwnd   uintptr
 	target *d2d.Target
 	layout *d2d.TextLayout
 }
 
-// measureCut finds the entries whose names do not fit in their labels and how many lines those labels show.
+// measureCut finds how many label lines the names take and which ones do not fit.
 func (p *Popup) measureCut() {
-	p.cut = make([]int, len(p.names))
+	p.lines, p.cut = make([]int, len(p.names)), make([]bool, len(p.names))
 	for i, name := range p.names {
 		lines, cut, err := p.measureName(name)
 		if err != nil {
 			log.Printf("popup name %s: %v", name, err)
 		}
-		if cut {
-			p.cut[i] = min(lines, 2)
-		}
+		p.lines[i], p.cut[i] = min(max(lines, 1), 2), cut
 	}
 }
 
-// hoverChanged hides the tooltip and, over an entry with a cut name, starts the wait before it shows.
+// tipText is what the tooltip of an entry says: its name when the label cuts it, and below that why a dead one leads nowhere; it is empty for an entry without a tooltip.
+func tipText(name string, cut bool, st target.State) string {
+	var lines []string
+	if cut {
+		lines = append(lines, name)
+	}
+	switch st {
+	case target.NotInstalled:
+		lines = append(lines, "Not installed")
+	case target.Missing:
+		lines = append(lines, "Target is missing")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// tipOf returns the text of the tooltip of entry i.
+func (p *Popup) tipOf(i int) string { return tipText(p.names[i], p.cut[i], p.states[i]) }
+
+// hoverChanged hides the tooltip and, over an entry that has one, starts the wait before it shows.
 func (p *Popup) hoverChanged() {
 	p.hideTip()
-	if p.hover < 0 || p.cut[p.hover] == 0 || p.menu.IsOpen() {
+	if p.hover < 0 || p.tipOf(p.hover) == "" || p.menu.IsOpen() {
 		return
 	}
 	if err := win.SetTimer(p.panel, tipTimer, win.GetDoubleClickTime()); err != nil {
@@ -48,7 +66,7 @@ func (p *Popup) hoverChanged() {
 	}
 }
 
-// showTip shows the full name of the hovered entry below its label.
+// showTip shows the tooltip of the hovered entry below its label.
 func (p *Popup) showTip() {
 	if p.hover < 0 || p.tip != nil || p.st != open {
 		return
@@ -68,7 +86,7 @@ func (p *Popup) showTip() {
 func (p *Popup) newTip(i int) (*tooltip, error) {
 	tip := &tooltip{}
 	var err error
-	if tip.layout, err = p.write.NewTextLayout(p.names[i], p.tipFormat, tipMaxW, 1000); err != nil {
+	if tip.layout, err = p.write.NewTextLayout(p.tipOf(i), p.tipFormat, tipMaxW, 1000); err != nil {
 		return tip, err
 	}
 	m, err := tip.layout.Metrics()
@@ -79,7 +97,7 @@ func (p *Popup) newTip(i int) (*tooltip, error) {
 	lb := p.g.label(i)
 	cx := p.x + px((lb.Left+lb.Right)/2, p.dpi)
 	x := max(p.work.Left, min(cx-w/2, p.work.Right-w))
-	bottom := lb.Top + float32(p.cut[i])*lineH - p.scroll
+	bottom := lb.Top + float32(p.lines[i])*lineH - p.scroll
 	y := min(p.y+px(bottom+tipGap, p.dpi), p.work.Bottom-h)
 	if tip.hwnd, err = glass.NewWindow(p.instance, tipClass, win.WsExToolWindow|win.WsExTopmost|win.WsExNoActivate, p.dark, x, y, w, h); err != nil {
 		return tip, err
@@ -110,7 +128,7 @@ func (t *tooltip) destroy() {
 	}
 }
 
-// paintTip draws the name on the tooltip's glass.
+// paintTip draws the text on the tooltip's glass.
 func (p *Popup) paintTip() {
 	var ps win.PaintStruct
 	win.BeginPaint(p.tip.hwnd, &ps)

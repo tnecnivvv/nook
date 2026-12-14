@@ -78,7 +78,7 @@ func wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		return win.DefWindowProc(hwnd, msg, 1, lParam)
 	case win.WmActivate:
 		if wParam&0xFFFF == win.WaInactive {
-			d.Cancel()
+			d.deactivated(lParam)
 		}
 	case win.WmMouseMove:
 		d.mouseMove(lParam)

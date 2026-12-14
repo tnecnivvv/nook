@@ -10,10 +10,11 @@ import (
 // wmIcons tells the hidden window that the loader has mini icons ready; the popup uses WmApp + 2 and + 3.
 const wmIcons = win.WmApp + 4
 
-// iconKey names a mini icon: cell i of a tile, asked for by its loadIcons call number seq.
+// iconKey names a mini icon: the one of a shortcut for cell i of a tile, asked for by its loadIcons call number seq.
 type iconKey struct {
 	t      *Tile
 	seq, i int
+	file   string
 }
 
 // loadIcons asks for the icons of the first nine shortcuts at the cell size; the old ones stay until the new ones arrive, and cells without a shortcut are emptied right away.
@@ -24,7 +25,7 @@ func (t *Tile) loadIcons() {
 	t.iconsLeft = min(len(t.stack.Items), len(t.icons))
 	for i := range t.icons {
 		if i < t.iconsLeft {
-			t.m.icons.Add(iconKey{t: t, seq: t.iconSeq, i: i}, t.stack.ItemPath(i), size)
+			t.m.icons.Add(iconKey{t: t, seq: t.iconSeq, i: i, file: t.stack.Items[i].File}, t.stack.ItemPath(i), size)
 			continue
 		}
 		t.icons[i].Release()
@@ -40,6 +41,7 @@ func (m *Manager) iconsLoaded() {
 		if t.target == nil || r.Key.seq != t.iconSeq {
 			continue
 		}
+		t.files[r.Key.i] = r.Key.file
 		t.setIcon(r.Key.i, r.Img, r.Err)
 		if t.iconsLeft--; t.iconsLeft == 0 {
 			win.InvalidateRect(t.hwnd)

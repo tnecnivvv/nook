@@ -12,6 +12,7 @@ import (
 	"nook/internal/glassmenu"
 	"nook/internal/icon"
 	"nook/internal/stack"
+	"nook/internal/target"
 	"nook/internal/theme"
 	"nook/internal/win"
 )
@@ -28,6 +29,7 @@ type Manager struct {
 	dark        bool
 	tiles       []*Tile
 	icons       *icon.Loader[iconKey]
+	checker     *target.Checker[checkKey]
 	dialog      *dialog.Dialog
 	menu        *glassmenu.Menu // the last menu opened on a tile, or nil
 
@@ -49,14 +51,15 @@ type Manager struct {
 	hovered        func(t *Tile)
 	closePopup     func()
 	dissolved      func(s *stack.Stack)
+	checked        func(t *Tile)
 }
 
 // scalingHint asks to sign out while explorer keeps the grid of the old display scaling.
 const scalingHint = "Display scaling changed. Sign out and back in so Nook can place your stacks exactly."
 
-// New creates a tile for every stack; a tile that fails is logged and left out, notify shows a windows notification, open gets the tile that was clicked, hovered the one the mouse came onto, closePopup runs before a menu opens on a tile, and dissolved gets every stack that is gone.
-func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string), open, hovered func(t *Tile), closePopup func(), dissolved func(s *stack.Stack)) (*Manager, error) {
-	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify, open: open, hovered: hovered, closePopup: closePopup, dissolved: dissolved, icons: icon.NewLoader[iconKey](host, wmIcons)}
+// New creates a tile for every stack; a tile that fails is logged and left out, notify shows a windows notification, open gets the tile that was clicked, hovered the one the mouse came onto, closePopup runs before a menu opens on a tile, dissolved gets every stack that is gone, and checked the tile whose shortcuts got new states.
+func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string), open, hovered func(t *Tile), closePopup func(), dissolved func(s *stack.Stack), checked func(t *Tile)) (*Manager, error) {
+	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify, open: open, hovered: hovered, closePopup: closePopup, dissolved: dissolved, checked: checked, icons: icon.NewLoader[iconKey](host, wmIcons), checker: target.NewChecker[checkKey](host, wmChecked)}
 	msg, err := win.RegisterWindowMessage("TaskbarCreated")
 	if err != nil {
 		return nil, err
@@ -95,6 +98,9 @@ func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string)
 		}
 		m.tiles = append(m.tiles, t)
 	}
+	for _, t := range m.tiles {
+		t.Check()
+	}
 	return m, nil
 }
 
@@ -112,6 +118,8 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 		m.placeAll()
 	case wmIcons:
 		m.iconsLoaded()
+	case wmChecked:
+		m.takeStates()
 	case win.WmDisplayChange:
 		m.dialog.Destroy()
 		m.placeAll()
@@ -247,6 +255,9 @@ func (m *Manager) centers(skip *Tile) []win.Point {
 	}
 	return out
 }
+
+// Dialog returns the dialog the tiles ask with, for the popup to share.
+func (m *Manager) Dialog() *dialog.Dialog { return m.dialog }
 
 // Graphics returns the direct2d and directwrite factories the tiles draw with, for other windows of nook to share.
 func (m *Manager) Graphics() (*d2d.Factory, *d2d.WriteFactory) {

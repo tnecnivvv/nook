@@ -52,7 +52,7 @@ func (s *Scan) Check(path string) State {
 		if !s.read {
 			s.libs, s.read = steamLibraries(), true
 		}
-		if uninstalled(s.libs, id, onFixedDrive) {
+		if uninstalled(s.libs, id, canJudge) {
 			return NotInstalled
 		}
 	}
@@ -61,7 +61,7 @@ func (s *Scan) Check(path string) State {
 
 // linkState judges the target path of a .lnk file; search looks for a moved target and reports whether it is missing, and it runs only when nothing is at the path.
 func linkState(to string, search func() bool) State {
-	if !onFixedDrive(to) {
+	if !canJudge(to) {
 		return Alive
 	}
 	if _, err := os.Stat(to); !errors.Is(err, fs.ErrNotExist) || !search() {
@@ -70,9 +70,9 @@ func linkState(to string, search func() bool) State {
 	return Missing
 }
 
-// onFixedDrive reports whether a path lies on a built in drive that is there now, so a missing file is really gone.
-// Note: a usb disk that is not plugged in has no drive letter, so a shortcut to a drive that was removed for good stays alive too.
-func onFixedDrive(path string) bool {
+// canJudge reports whether a missing file at path counts as gone: on a built in drive, and on a drive that is not there unless it is a network drive without its connection.
+// Note: a usb disk that is not plugged in has no drive either, so its shortcuts count as dead until the first check after it is back.
+func canJudge(path string) bool {
 	vol := filepath.VolumeName(path)
 	if len(vol) != 2 || vol[1] != ':' {
 		return false
@@ -81,5 +81,11 @@ func onFixedDrive(path string) bool {
 	if err != nil {
 		return false
 	}
-	return windows.GetDriveType(root) == windows.DRIVE_FIXED
+	switch windows.GetDriveType(root) {
+	case windows.DRIVE_FIXED:
+		return true
+	case windows.DRIVE_NO_ROOT_DIR:
+		return !win.IsNetworkDrive(vol)
+	}
+	return false
 }

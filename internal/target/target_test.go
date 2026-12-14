@@ -4,6 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"golang.org/x/sys/windows"
+
+	"nook/internal/win"
 )
 
 func TestLinkState(t *testing.T) {
@@ -12,6 +16,7 @@ func TestLinkState(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	free := freeDrive(t)
 	gone := filepath.Join(dir, "old", "app.exe")
 	tests := []struct {
 		name     string
@@ -26,6 +31,8 @@ func TestLinkState(t *testing.T) {
 		{"moved, windows finds it", gone, false, true, Alive},
 		{"store app without a path", "", true, false, Alive},
 		{"network share", `\\server.invalid\share\app.exe`, true, false, Alive},
+		{"drive is not there", free + `\app.exe`, true, true, Missing},
+		{"drive has another letter now", free + `\app.exe`, false, true, Alive},
 		{"path without a drive", `app.exe`, true, false, Alive},
 	}
 	for _, tt := range tests {
@@ -37,6 +44,21 @@ func TestLinkState(t *testing.T) {
 			}
 		})
 	}
+}
+
+// freeDrive returns a drive like "Q:" that does not exist and is no network drive.
+func freeDrive(t *testing.T) string {
+	used, err := windows.GetLogicalDrives()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for c := 'Z'; c >= 'D'; c-- {
+		if d := string(c) + ":"; used>>(c-'A')&1 == 0 && !win.IsNetworkDrive(d) {
+			return d
+		}
+	}
+	t.Skip("every drive letter is in use")
+	return ""
 }
 
 func TestCheckWithoutJudging(t *testing.T) {

@@ -196,9 +196,9 @@ func (p *Popup) moveFocus(dx, dy int) {
 	win.InvalidateRect(p.panel)
 }
 
-// deactivated closes the popup when another window comes to the front, except for its own menu and while a start runs: the started program takes the front on purpose.
+// deactivated closes the popup when another window comes to the front, except for its own menu, a question about an entry and while a start runs: the started program takes the front on purpose.
 func (p *Popup) deactivated() {
-	if p.menu.IsOpen() {
+	if p.menu.IsOpen() || p.asking {
 		return
 	}
 	if p.launching {

@@ -65,7 +65,7 @@ func panelWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		if wParam&0xFFFF == win.WaInactive {
 			p.deactivated()
 		} else {
-			p.lost, p.marked = false, -1
+			p.lost, p.marked, p.asking = false, -1, false
 			win.InvalidateRect(p.panel)
 		}
 	case win.WmMouseActivate:

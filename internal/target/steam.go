@@ -65,14 +65,14 @@ func quoted(line string) []string {
 	return out
 }
 
-// uninstalled reports whether none of the libraries has the manifest steam keeps for an installed game; it is false without libraries, and when a library cannot be read because its drive is not there.
-func uninstalled(libs []string, id uint32, fixed func(path string) bool) bool {
+// uninstalled reports whether none of the libraries has the manifest steam keeps for an installed game; it is false without libraries, and when a library is not there and judge says no to its drive.
+func uninstalled(libs []string, id uint32, judge func(path string) bool) bool {
 	for _, lib := range libs {
 		apps := filepath.Join(lib, "steamapps")
 		if _, err := os.Stat(filepath.Join(apps, fmt.Sprintf("appmanifest_%d.acf", id))); !errors.Is(err, fs.ErrNotExist) {
 			return false
 		}
-		if _, err := os.Stat(apps); err != nil && !fixed(lib) {
+		if _, err := os.Stat(apps); err != nil && !judge(lib) {
 			return false
 		}
 	}
