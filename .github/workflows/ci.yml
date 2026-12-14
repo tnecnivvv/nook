@@ -36,6 +36,11 @@ jobs:
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
       - name: test
         run: go test ./...
+      # the race detector needs cgo and a c compiler, which the runner has
+      - name: race
+        run: go test -race ./internal/...
+        env:
+          CGO_ENABLED: "1"
       - name: build
         run: go build -trimpath -ldflags "-H=windowsgui -s -w" -o build/nook.exe ./cmd/nook
 
