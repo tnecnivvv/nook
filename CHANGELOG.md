@@ -3,6 +3,17 @@
 Notable changes to Nook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.5.0 - 2026-12-14
+
+### Added
+
+- Right-click an icon in the panel and pick "Remove from stack" to put the shortcut back where it came from. On the desktop it lands in the free grid cell closest to the tile. When only one shortcut is left, the stack dissolves.
+- Right-click a tile and pick "Dissolve stack" to put all its shortcuts back. Nook asks first.
+- If the name of a returned shortcut is already taken, it gets a number like `Raft (2).url` and Nook tells you.
+- Shortcuts whose program, file or Steam game is gone look faded and get a warning sign. The tooltip says "Not installed" or "Target is missing". Nook checks at start, when a stack opens and after a program was uninstalled.
+- Faded shortcuts have a "Delete" entry in their menu. It asks first and moves the shortcut to the Recycle Bin.
+- The menu key and Shift+F10 open the menu in the panel.
+
 ## 0.4.0 - 2026-12-13
 
 ### Added

@@ -49,6 +49,7 @@ Nook does that on the Windows desktop.
 - [x] Stack data with dissolve and uninstall
 - [x] Tile window on the desktop
 - [x] Popup with large icons
+- [x] Removing shortcuts, dissolving stacks, finding dead shortcuts
 - [ ] Creating stacks and drag and drop
 - [ ] Settings and installer
 
@@ -56,11 +57,12 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Safety
 
-Nook moves real shortcuts on a real desktop, so it sticks to three rules:
+Nook moves real shortcuts on a real desktop, so it sticks to four rules:
 
 1. Undo came first. Dissolving a stack and uninstalling worked before anything else touched your shortcuts.
 2. Shortcuts are moved into the stack, never copied or changed.
-3. Settings only go under HKCU and stack data only into your own profile.
+3. Nook deletes a shortcut only when you pick "Delete" and confirm it, and then it goes to the Recycle Bin.
+4. Settings only go under HKCU and stack data only into your own profile.
 
 ## Download
 
