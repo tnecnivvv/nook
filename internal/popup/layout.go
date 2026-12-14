@@ -28,6 +28,8 @@ const (
 	ringWidth   = 2
 	hintW       = 92 // the pill that takes the place of a name after a failed start, wide enough for its text
 	hintH       = 20
+	badgeSize   = 22                  // the round warning sign of a dead entry
+	badgeOut    = 3                   // how far it reaches out of the bottom right corner of the plate
 	edgeRoom    = ringGap + ringWidth // how far the focus ring reaches out of an entry, kept clear of the clip
 )
 
@@ -49,6 +51,13 @@ func newGrid(n int) grid {
 	}
 	rows := (n + cols - 1) / cols
 	return grid{n: n, cols: cols, rows: rows, shown: min(max(rows, 1), maxRows), lines: 2}
+}
+
+// without returns the grid after one entry was removed; the columns and the shown rows stay, so the panel keeps its size.
+func (g grid) without() grid {
+	g.n--
+	g.rows = (g.n + g.cols - 1) / g.cols
+	return g
 }
 
 // size is the panel size in dip.
@@ -79,6 +88,13 @@ func (g grid) icon(i int) d2d.RectF {
 	p := g.plate(i)
 	in := float32(plateSize-iconSize) / 2
 	return d2d.RectF{Left: p.Left + in, Top: p.Top + in, Right: p.Right - in, Bottom: p.Bottom - in}
+}
+
+// badge is the warning sign on the plate of a dead entry i in dip, without scrolling.
+func (g grid) badge(i int) d2d.RectF {
+	p := g.plate(i)
+	x, y := p.Right+badgeOut, p.Bottom+badgeOut
+	return d2d.RectF{Left: x - badgeSize, Top: y - badgeSize, Right: x, Bottom: y}
 }
 
 // label is the name of entry i in dip, without scrolling.
@@ -191,7 +207,7 @@ func (g grid) at(x, y, scroll float32) int {
 
 // maxScroll is how far the content scrolls, 0 when all rows are shown.
 func (g grid) maxScroll() float32 {
-	return float32(g.rows-g.shown) * rowH
+	return float32(max(g.rows-g.shown, 0)) * rowH
 }
 
 func inside(r d2d.RectF, x, y float32) bool {

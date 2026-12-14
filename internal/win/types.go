@@ -107,6 +107,7 @@ const (
 	WaInactive = 0
 
 	VkBack    = 0x08
+	VkTab     = 0x09
 	VkReturn  = 0x0D
 	VkShift   = 0x10
 	VkControl = 0x11
@@ -156,8 +157,9 @@ const (
 	WmNcActivate        = 0x0086
 	WmCaptureChanged    = 0x0215
 
-	MaNoActivate  = 3
-	HtTransparent = ^uintptr(0)
+	MaActivateAndEat = 2
+	MaNoActivate     = 3
+	HtTransparent    = ^uintptr(0)
 
 	SwHide           = 0
 	SwShowNoActivate = 4
@@ -207,6 +209,15 @@ const (
 
 	slrNoUI     = 0x0001
 	slrNoUpdate = 0x0008
+
+	shcneCreate      = 0x0002
+	shcnfPath        = 0x0005
+	shcnfFlushNoWait = 0x3000
+
+	fofSilent           = 0x00000004
+	fofNoConfirmation   = 0x00000010
+	fofNoErrorUI        = 0x00000400
+	fofxRecycleOnDelete = 0x00080000
 
 	sFalse = 1
 )

@@ -4,8 +4,12 @@ import (
 	"log"
 
 	"nook/internal/d2d"
+	"nook/internal/target"
 	"nook/internal/win"
 )
+
+// deadAlpha is the opacity of the mini icon of a shortcut that leads nowhere.
+const deadAlpha = 0.45
 
 // tints are the colors laid over the acrylic: hover lightens, pressing darkens.
 type tints struct{ rest, hover, pressed d2d.ColorF }
@@ -50,9 +54,14 @@ func (t *Tile) paint() {
 	t.target.Clear(t.tint())
 	cells := grid(t.size)
 	for i, b := range t.icons {
-		if b != nil {
-			t.target.DrawBitmap(b, iconRect(cells[i], b.W, b.H), 1)
+		if b == nil {
+			continue
 		}
+		alpha := float32(1)
+		if t.states[t.files[i]] != target.Alive {
+			alpha = deadAlpha
+		}
+		t.target.DrawBitmap(b, iconRect(cells[i], b.W, b.H), alpha)
 	}
 	if err := t.target.EndDraw(); err != nil {
 		log.Printf("tile %s paint: %v", t.stack.ID, err)

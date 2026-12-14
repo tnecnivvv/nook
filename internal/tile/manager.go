@@ -3,11 +3,16 @@ package tile
 import (
 	"errors"
 	"log"
+	"time"
 
 	"nook/internal/d2d"
 	"nook/internal/desktop"
+	"nook/internal/dialog"
+	"nook/internal/glass"
+	"nook/internal/glassmenu"
 	"nook/internal/icon"
 	"nook/internal/stack"
+	"nook/internal/target"
 	"nook/internal/theme"
 	"nook/internal/win"
 )
@@ -24,29 +29,38 @@ type Manager struct {
 	dark        bool
 	tiles       []*Tile
 	icons       *icon.Loader[iconKey]
+	checker     *target.Checker[checkKey]
+	watcher     *target.Watcher
+	dialog      *dialog.Dialog
+	menu        *glassmenu.Menu // the last menu opened on a tile, or nil
 
 	taskbarCreated uint32
-	fgHook         uintptr // foreground changes of all processes
-	showHook       uintptr // explorer's windows shown or hidden and its icon list rebuilt or sorted
-	dropHook       uintptr // explorer letting go of the mouse, which ends every drag and drop
-	listView       uintptr // explorer's list view with the desktop icons
-	iconsShown     bool    // desktop icons are on, so tiles are shown
-	raised         bool    // "show desktop" covered the tiles, so they are topmost
-	watching       bool    // the desktop is in front, so the layout timer runs
-	busy           bool    // explorer is being asked for the grid or the tiles are being placed
-	hinted         bool    // the sign out hint was shown and no read worked since
-	lifted         *Tile   // kept above the veil of an open popup
+	fgHook         uintptr         // foreground changes of all processes
+	showHook       uintptr         // explorer's windows shown or hidden and its icon list rebuilt or sorted
+	dropHook       uintptr         // explorer letting go of the mouse, which ends every drag and drop
+	listView       uintptr         // explorer's list view with the desktop icons
+	iconsShown     bool            // desktop icons are on, so tiles are shown
+	raised         bool            // "show desktop" covered the tiles, so they are topmost
+	watching       bool            // the desktop is in front, so the layout timer runs
+	busy           bool            // explorer is being asked for the grid or the tiles are being placed
+	hinted         bool            // the sign out hint was shown and no read worked since
+	lifted         *Tile           // kept above the veil of an open popup
+	back           []desktop.Place // shortcuts that went back to the desktop and the cells they get once explorer shows them
+	backUntil      time.Time       // when the wait for them ends
 	notify         func(text string)
 	open           func(t *Tile)
 	hovered        func(t *Tile)
+	closePopup     func()
+	dissolved      func(s *stack.Stack)
+	checked        func(t *Tile)
 }
 
 // scalingHint asks to sign out while explorer keeps the grid of the old display scaling.
 const scalingHint = "Display scaling changed. Sign out and back in so Nook can place your stacks exactly."
 
-// New creates a tile for every stack; a tile that fails is logged and left out, notify shows a windows notification, open gets the tile that was clicked and hovered the one the mouse came onto.
-func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string), open, hovered func(t *Tile)) (*Manager, error) {
-	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify, open: open, hovered: hovered, icons: icon.NewLoader[iconKey](host, wmIcons)}
+// New creates a tile for every stack; a tile that fails is logged and left out, notify shows a windows notification, open gets the tile that was clicked, hovered the one the mouse came onto, closePopup runs before a menu opens on a tile, dissolved gets every stack that is gone, and checked the tile whose shortcuts got new states.
+func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string), open, hovered func(t *Tile), closePopup func(), dissolved func(s *stack.Stack), checked func(t *Tile)) (*Manager, error) {
+	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify, open: open, hovered: hovered, closePopup: closePopup, dissolved: dissolved, checked: checked, icons: icon.NewLoader[iconKey](host, wmIcons), checker: target.NewChecker[checkKey](host, wmChecked)}
 	msg, err := win.RegisterWindowMessage("TaskbarCreated")
 	if err != nil {
 		return nil, err
@@ -67,6 +81,7 @@ func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string)
 		m.Close()
 		return nil, err
 	}
+	m.dialog = dialog.New(instance, m.factory, m.write)
 	lay, err := readLayout(p)
 	if err != nil {
 		log.Printf("tiles desktop grid: %v", err)
@@ -84,29 +99,40 @@ func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string)
 		}
 		m.tiles = append(m.tiles, t)
 	}
+	m.checkAll()
+	if m.watcher, err = target.Watch(host, wmPrograms); err != nil {
+		log.Printf("tiles uninstall watcher: %v", err)
+	}
 	return m, nil
 }
 
-// Handle reacts to the hidden window's messages about explorer restarts, monitors, the theme and its two timers; it does nothing on a nil manager.
+// Handle reacts to the hidden window's messages about explorer restarts, monitors, the theme, changed programs and its timers; it does nothing on a nil manager.
 func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 	if m == nil {
 		return
 	}
 	switch msg {
 	case m.taskbarCreated:
+		m.dialog.Destroy()
 		// explorer restarted: new desktop windows, a new process for the hook, maybe a new z-order and grid.
 		m.attach()
 		m.setRaised(false)
 		m.placeAll()
 	case wmIcons:
 		m.iconsLoaded()
+	case wmChecked:
+		m.takeStates()
+	case wmPrograms:
+		m.startCheckTimer()
 	case win.WmDisplayChange:
+		m.dialog.Destroy()
 		m.placeAll()
 	case win.WmSettingChange:
 		if wParam == win.SpiSetWorkArea {
 			m.placeAll()
 		}
 		if dark := theme.IsDark(); dark != m.dark {
+			m.dialog.Destroy()
 			m.setDark(dark)
 		}
 	case win.WmTimer:
@@ -117,14 +143,21 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 			// a read still waiting for explorer keeps the timer running, so the tiles dodge right after it.
 			if !m.busy {
 				win.KillTimer(m.host, iconTimer)
-				m.dodge()
+				if m.placeBack() {
+					m.dodge()
+				}
 			}
+		case checkTimer:
+			win.KillTimer(m.host, checkTimer)
+			m.checkAll()
 		}
 	}
 }
 
 // placeAll reads the desktop grid again and puts every tile where its saved position or the first free grid cell says, at the current icon size.
 func (m *Manager) placeAll() {
+	// the cells kept for shortcuts that went back belong to the old grid.
+	m.back = nil
 	m.relayout(false)
 }
 
@@ -215,9 +248,12 @@ func (m *Manager) readDone(err error) {
 	}
 }
 
-// centers returns the center of every tile but skip, at the end of its slide for a sliding tile.
+// centers returns the center of every tile but skip, at the end of its slide for a sliding tile, and of every cell kept for a shortcut that went back.
 func (m *Manager) centers(skip *Tile) []win.Point {
 	var out []win.Point
+	for _, b := range m.back {
+		out = append(out, b.Center)
+	}
 	for _, t := range m.tiles {
 		if t != skip {
 			h := t.home()
@@ -226,6 +262,9 @@ func (m *Manager) centers(skip *Tile) []win.Point {
 	}
 	return out
 }
+
+// Dialog returns the dialog the tiles ask with, for the popup to share.
+func (m *Manager) Dialog() *dialog.Dialog { return m.dialog }
 
 // Graphics returns the direct2d and directwrite factories the tiles draw with, for other windows of nook to share.
 func (m *Manager) Graphics() (*d2d.Factory, *d2d.WriteFactory) {
@@ -236,14 +275,14 @@ func (m *Manager) Graphics() (*d2d.Factory, *d2d.WriteFactory) {
 func (m *Manager) setDark(dark bool) {
 	m.dark = dark
 	for _, t := range m.tiles {
-		if err := win.DwmSetWindowAttribute(t.hwnd, win.DwmwaUseImmersiveDarkMode, flag(dark)); err != nil {
+		if err := glass.SetDark(t.hwnd, dark); err != nil {
 			log.Printf("tile %s theme: %v", t.stack.ID, err)
 		}
 		win.InvalidateRect(t.hwnd)
 	}
 }
 
-// Close stops the timers, removes the hooks, destroys all tiles and frees the graphics; it does nothing on a nil manager.
+// Close stops the watcher and the timers, removes the hooks, destroys all tiles and frees the graphics; it does nothing on a nil manager.
 func (m *Manager) Close() {
 	if m == nil {
 		return
@@ -251,8 +290,11 @@ func (m *Manager) Close() {
 	if active == m {
 		active = nil
 	}
+	m.watcher.Close()
+	m.watcher = nil
 	m.watchLayout(false)
 	win.KillTimer(m.host, iconTimer)
+	win.KillTimer(m.host, checkTimer)
 	unhook(&m.fgHook)
 	unhook(&m.showHook)
 	unhook(&m.dropHook)
@@ -260,6 +302,7 @@ func (m *Manager) Close() {
 		t.destroy()
 	}
 	m.tiles = nil
+	m.dialog.Destroy()
 	m.labelFormat.Release()
 	m.write.Release()
 	m.factory.Release()

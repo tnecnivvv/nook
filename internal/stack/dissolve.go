@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 )
 
 // Rename records a shortcut that went back under a new name because its old name was taken.
@@ -14,37 +13,36 @@ type Rename struct {
 	Old, New string
 }
 
-// Dissolve moves every shortcut back to its origin and removes the stack once it is empty.
-func (s *Stack) Dissolve() ([]Rename, error) {
+// Dissolve moves every shortcut back to its origin and removes the stack once it is empty; a shortcut that can't be moved stays in the stack.
+func (s *Stack) Dissolve() ([]Back, error) {
 	desk, err := userDesktop()
 	if err != nil {
 		return nil, err
 	}
-	var renames []Rename
+	return s.dissolve(desk)
+}
+
+// Gone reports whether the stack was dissolved completely, so its folder is no longer there.
+func (s *Stack) Gone() bool { return !exists(s.dir) }
+
+func (s *Stack) dissolve(desk string) ([]Back, error) {
+	var backs []Back
 	var errs []error
-	for _, it := range slices.Clone(s.Items) {
-		dst := it.Origin
-		if !isDir(dst) {
-			dst = desk
-		}
-		name := freeName(it.File, func(n string) bool { return exists(filepath.Join(dst, n)) })
-		if err := move(filepath.Join(s.dir, itemsDir, it.File), filepath.Join(dst, name)); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", it.File, err))
-			continue
-		}
-		if name != it.File {
-			renames = append(renames, Rename{Old: it.File, New: name})
-		}
-		s.Items = slices.DeleteFunc(s.Items, func(x Item) bool { return x.File == it.File })
-		// a failed save is fixed by reconcile on the next start, because the file is already gone from items.
-		if err := s.save(); err != nil {
+	for i := 0; i < len(s.Items); {
+		b, err := s.moveBack(i, desk)
+		if err != nil {
 			errs = append(errs, err)
 		}
+		if b.Path == "" {
+			i++
+			continue
+		}
+		backs = append(backs, b)
 	}
 	if len(s.Items) > 0 {
-		return renames, errors.Join(errs...)
+		return backs, errors.Join(errs...)
 	}
-	return renames, errors.Join(append(errs, s.remove())...)
+	return backs, errors.Join(append(errs, s.remove())...)
 }
 
 // remove deletes the empty stack: items first, so a folder that still holds files keeps its stack.json.
@@ -64,8 +62,12 @@ func DissolveAll() ([]Rename, error) {
 	errs := []error{err}
 	var renames []Rename
 	for _, s := range stacks {
-		r, err := s.Dissolve()
-		renames = append(renames, r...)
+		backs, err := s.Dissolve()
+		for _, b := range backs {
+			if name := filepath.Base(b.Path); name != b.File {
+				renames = append(renames, Rename{Old: b.File, New: name})
+			}
+		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("stack %s: %w", s.ID, err))
 		}

@@ -2,6 +2,7 @@ package popup
 
 import (
 	"log"
+	"maps"
 
 	"nook/internal/icon"
 	"nook/internal/stack"
@@ -46,23 +47,32 @@ func (c *iconCache) get(k iconKey) *icon.Image {
 	return c.images[k]
 }
 
-// prune drops the icons of a stack that are no longer in it or have another size.
+// prune drops the icons of a stack whose shortcuts are no longer in it or that have another size, also ones that still load.
 func (c *iconCache) prune(s *stack.Stack, size int) {
 	files := map[string]bool{}
 	for _, it := range s.Items {
 		files[it.File] = true
 	}
-	for k := range c.images {
-		if k.stack == s.ID && (!files[k.file] || k.size != size) {
-			delete(c.images, k)
-		}
-	}
+	c.drop(func(k iconKey) bool { return k.stack == s.ID && (!files[k.file] || k.size != size) })
 }
 
-// take keeps every icon that arrived and returns them.
+// forget drops all icons of a stack, also ones that still load.
+func (c *iconCache) forget(id string) {
+	c.drop(func(k iconKey) bool { return k.stack == id })
+}
+
+func (c *iconCache) drop(old func(k iconKey) bool) {
+	maps.DeleteFunc(c.images, func(k iconKey, _ *icon.Image) bool { return old(k) })
+	maps.DeleteFunc(c.asked, func(k iconKey, _ bool) bool { return old(k) })
+}
+
+// take keeps every icon that arrived and returns them; ones dropped while they loaded are left out.
 func (c *iconCache) take() []icon.Result[iconKey] {
 	var got []icon.Result[iconKey]
 	for _, r := range c.loader.Take() {
+		if !c.asked[r.Key] {
+			continue
+		}
 		delete(c.asked, r.Key)
 		if r.Err != nil {
 			log.Printf("popup icon %s: %v", r.Key.file, r.Err)

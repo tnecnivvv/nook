@@ -5,7 +5,7 @@ import (
 	"log"
 	"unicode/utf16"
 
-	"nook/internal/traymenu"
+	"nook/internal/glassmenu"
 	"nook/internal/win"
 )
 
@@ -16,6 +16,8 @@ const (
 	callbackMsg = win.WmApp + 1
 	// iconResource is the icon group name from winres.json.
 	iconResource = "APP"
+	// powerGlyph is the power symbol in segoe fluent icons.
+	powerGlyph = "\uE7E8"
 )
 
 // Tray is the icon in the notification area.
@@ -25,7 +27,7 @@ type Tray struct {
 	tip            string
 	taskbarCreated uint32
 	icon           uintptr
-	menu           *traymenu.Menu
+	menu           *glassmenu.Menu
 }
 
 // New prepares the tray icon for the hidden window; Add shows it.
@@ -34,7 +36,7 @@ func New(hwnd, instance uintptr, tip string, onQuit func()) (*Tray, error) {
 	if err != nil {
 		return nil, err
 	}
-	menu := traymenu.New(instance, tip, onQuit)
+	menu := glassmenu.New(instance, tip, glassmenu.Item{Glyph: powerGlyph, Text: "Quit", Run: onQuit})
 	return &Tray{hwnd: hwnd, instance: instance, tip: tip, taskbarCreated: msg, menu: menu}, nil
 }
 
@@ -69,7 +71,7 @@ func (t *Tray) Handle(msg uint32, wParam, lParam uintptr) bool {
 	case callbackMsg:
 		switch event := uint32(lParam & 0xFFFF); event {
 		case win.WmContextMenu, win.NinSelect, win.NinKeySelect:
-			t.menu.Open(int32(int16(wParam&0xFFFF)), int32(int16(wParam>>16&0xFFFF)), event == win.NinKeySelect)
+			t.menu.Toggle(win.Point{X: int32(int16(wParam & 0xFFFF)), Y: int32(int16(wParam >> 16 & 0xFFFF))}, event == win.NinKeySelect)
 		}
 		return true
 	case t.taskbarCreated:

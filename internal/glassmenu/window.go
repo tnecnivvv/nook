@@ -1,16 +1,17 @@
-package traymenu
+package glassmenu
 
 import (
 	"golang.org/x/sys/windows"
 
+	"nook/internal/glass"
 	"nook/internal/win"
 )
 
-const className = "Nook.TrayMenu"
+const className = "Nook.Menu"
 
 var (
-	// current is the menu the window procedure works on; there is one tray menu per process.
-	current *Menu
+	// menus finds the menu of a window in the shared window procedure; one can still fade out while another opens.
+	menus = map[uintptr]*Menu{}
 	// wndProcCallback is created once, because go allows only a limited number of callbacks.
 	wndProcCallback = windows.NewCallback(wndProc)
 	registered      bool
@@ -35,37 +36,21 @@ func (m *Menu) createWindow() error {
 		exStyle |= win.WsExLayered
 		y += m.px(slide)
 	}
-	hwnd, err := win.CreateWindowEx(exStyle, className, "", win.WsPopup, m.x, y, m.w, m.h, 0, m.instance)
+	hwnd, err := glass.NewWindow(m.instance, className, exStyle, m.dark, m.x, y, m.w, m.h)
 	if err != nil {
 		return err
 	}
 	m.hwnd = hwnd
+	menus[hwnd] = m
 	if m.animate {
-		if err := win.SetLayeredWindowAttributes(hwnd, 0); err != nil {
-			return err
-		}
+		return win.SetLayeredWindowAttributes(hwnd, 0)
 	}
-	dark := uint32(0)
-	if m.dark {
-		dark = 1
-	}
-	attrs := [][2]uint32{
-		{win.DwmwaTransitionsForceDisabled, 1},
-		{win.DwmwaUseImmersiveDarkMode, dark},
-		{win.DwmwaWindowCornerPreference, win.DwmwcpRound},
-		{win.DwmwaSystemBackdropType, win.DwmsbtTransientWindow},
-	}
-	for _, a := range attrs {
-		if err := win.DwmSetWindowAttribute(hwnd, a[0], a[1]); err != nil {
-			return err
-		}
-	}
-	return win.DwmExtendFrameIntoClientArea(hwnd, &win.Margins{Left: -1, Right: -1, Top: -1, Bottom: -1})
+	return nil
 }
 
-// place sizes the menu for the monitor of the anchor and puts it above the anchor, inside the work area.
-func (m *Menu) place(anchorX, anchorY int32) error {
-	monitor := win.MonitorFromPoint(win.Point{X: anchorX, Y: anchorY}, win.MonitorDefaultToNearest)
+// place sizes the menu for the monitor of a point and puts it above or at that point, inside the work area.
+func (m *Menu) place(p win.Point, above bool) error {
+	monitor := win.MonitorFromPoint(p, win.MonitorDefaultToNearest)
 	var mi win.MonitorInfo
 	if err := win.GetMonitorInfo(monitor, &mi); err != nil {
 		return err
@@ -75,11 +60,12 @@ func (m *Menu) place(anchorX, anchorY int32) error {
 		return err
 	}
 	m.dpi = dpi
-	m.w, m.h = m.px(menuWidth), m.px(menuHeight)
-	gap := m.px(anchorGap)
-	work := mi.Work
-	m.x = max(work.Left+gap, min(anchorX-m.w/2, work.Right-gap-m.w))
-	m.y = max(work.Top+gap, min(anchorY, work.Bottom)-gap-m.h)
+	m.w, m.h = m.px(menuWidth), m.px(m.rows.height())
+	if above {
+		m.x, m.y = placeAbove(mi.Work, p, m.w, m.h, m.px(anchorGap))
+	} else {
+		m.x, m.y = placeAt(mi.Work, p, m.w, m.h)
+	}
 	return nil
 }
 
@@ -89,8 +75,8 @@ func (m *Menu) px(dip float32) int32 {
 }
 
 func wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
-	m := current
-	if m == nil || m.hwnd == 0 || m.hwnd != hwnd {
+	m := menus[hwnd]
+	if m == nil {
 		return win.DefWindowProc(hwnd, msg, wParam, lParam)
 	}
 	switch uint32(msg) {
@@ -104,7 +90,7 @@ func wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		return 0
 	case win.WmActivate:
 		if wParam&0xFFFF == win.WaInactive {
-			m.Close()
+			m.deactivated(lParam)
 		}
 	case win.WmMouseMove:
 		m.mouseMove(lParam)

@@ -14,6 +14,7 @@ import (
 var (
 	shell32 = windows.NewLazySystemDLL("shell32.dll")
 
+	procSHChangeNotify              = shell32.NewProc("SHChangeNotify")
 	procSHCreateItemFromParsingName = shell32.NewProc("SHCreateItemFromParsingName")
 	procShellExecuteExW             = shell32.NewProc("ShellExecuteExW")
 	procShellNotifyIconW            = shell32.NewProc("Shell_NotifyIconW")
@@ -48,7 +49,7 @@ func ShellExecute(path string) error {
 		return err
 	}
 	// ShellExecuteEx searches for twice as long and then returns ERROR_CANCELLED, the same as for a cancelled admin prompt.
-	if strings.EqualFold(filepath.Ext(path), ".lnk") && targetMissing(path) {
+	if strings.EqualFold(filepath.Ext(path), ".lnk") && TargetMissing(path) {
 		return ErrTargetMissing
 	}
 	info := shellExecuteInfo{mask: seeMaskNoAsync | seeMaskFlagNoUI, file: p, show: swShowNormal}
@@ -66,6 +67,15 @@ func ShellNotifyIcon(message uint32, data *NotifyIconData) error {
 		return err
 	}
 	return nil
+}
+
+// NotifyCreated tells explorer about a new file, which it otherwise shows about a second later; it does not wait for explorer.
+func NotifyCreated(path string) {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return
+	}
+	_, _, _ = procSHChangeNotify.Call(shcneCreate, shcnfPath|shcnfFlushNoWait, uintptr(unsafe.Pointer(p)), 0)
 }
 
 // ShellItem returns the interface iid of the shell item for an absolute path.

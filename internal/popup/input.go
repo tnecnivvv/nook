@@ -69,6 +69,7 @@ func (p *Popup) mouseLeave() {
 func (p *Popup) mouseDown(lParam uintptr) {
 	p.hideHint()
 	p.hideTip()
+	p.closeMenu()
 	p.pressed = -1
 	x, y := p.point(lParam)
 	if p.ed != nil {
@@ -195,8 +196,11 @@ func (p *Popup) moveFocus(dx, dy int) {
 	win.InvalidateRect(p.panel)
 }
 
-// deactivated closes the popup when another window comes to the front, except while a start runs: the started program takes the front on purpose.
+// deactivated closes the popup when another window comes to the front, except for its own menu, a question about an entry and while a start runs: the started program takes the front on purpose.
 func (p *Popup) deactivated() {
+	if p.menu.IsOpen() || p.asking {
+		return
+	}
 	if p.launching {
 		p.lost = true
 		return
