@@ -1,6 +1,7 @@
 package tile
 
 import (
+	"log"
 	"slices"
 
 	"nook/internal/stack"
@@ -10,6 +11,9 @@ import (
 
 // wmChecked tells the hidden window that the checker has states ready.
 const wmChecked = win.WmApp + 5
+
+// wmPrograms tells the hidden window that the list of installed programs changed.
+const wmPrograms = win.WmApp + 6
 
 // checkKey names a shortcut in the stack of a tile.
 type checkKey struct {
@@ -39,6 +43,20 @@ func (t *Tile) Check() {
 		t.m.checker.Add(checkKey{t: t, file: it.File}, t.stack.ItemPath(i))
 	}
 	t.m.checker.Run()
+}
+
+// checkAll checks the shortcuts of every tile.
+func (m *Manager) checkAll() {
+	for _, t := range m.tiles {
+		t.Check()
+	}
+}
+
+// startCheckTimer checks every tile once the list of installed programs stays unchanged for checkSettleMs; every further change starts the wait again.
+func (m *Manager) startCheckTimer() {
+	if err := win.SetTimer(m.host, checkTimer, checkSettleMs); err != nil {
+		log.Printf("tiles check timer: %v", err)
+	}
 }
 
 // State returns what the last check said about shortcut i.

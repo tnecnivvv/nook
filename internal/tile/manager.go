@@ -30,6 +30,7 @@ type Manager struct {
 	tiles       []*Tile
 	icons       *icon.Loader[iconKey]
 	checker     *target.Checker[checkKey]
+	watcher     *target.Watcher
 	dialog      *dialog.Dialog
 	menu        *glassmenu.Menu // the last menu opened on a tile, or nil
 
@@ -98,13 +99,14 @@ func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string)
 		}
 		m.tiles = append(m.tiles, t)
 	}
-	for _, t := range m.tiles {
-		t.Check()
+	m.checkAll()
+	if m.watcher, err = target.Watch(host, wmPrograms); err != nil {
+		log.Printf("tiles uninstall watcher: %v", err)
 	}
 	return m, nil
 }
 
-// Handle reacts to the hidden window's messages about explorer restarts, monitors, the theme and its two timers; it does nothing on a nil manager.
+// Handle reacts to the hidden window's messages about explorer restarts, monitors, the theme, changed programs and its timers; it does nothing on a nil manager.
 func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 	if m == nil {
 		return
@@ -120,6 +122,8 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 		m.iconsLoaded()
 	case wmChecked:
 		m.takeStates()
+	case wmPrograms:
+		m.startCheckTimer()
 	case win.WmDisplayChange:
 		m.dialog.Destroy()
 		m.placeAll()
@@ -143,6 +147,9 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 					m.dodge()
 				}
 			}
+		case checkTimer:
+			win.KillTimer(m.host, checkTimer)
+			m.checkAll()
 		}
 	}
 }
@@ -275,7 +282,7 @@ func (m *Manager) setDark(dark bool) {
 	}
 }
 
-// Close stops the timers, removes the hooks, destroys all tiles and frees the graphics; it does nothing on a nil manager.
+// Close stops the watcher and the timers, removes the hooks, destroys all tiles and frees the graphics; it does nothing on a nil manager.
 func (m *Manager) Close() {
 	if m == nil {
 		return
@@ -283,8 +290,11 @@ func (m *Manager) Close() {
 	if active == m {
 		active = nil
 	}
+	m.watcher.Close()
+	m.watcher = nil
 	m.watchLayout(false)
 	win.KillTimer(m.host, iconTimer)
+	win.KillTimer(m.host, checkTimer)
 	unhook(&m.fgHook)
 	unhook(&m.showHook)
 	unhook(&m.dropHook)

@@ -9,12 +9,14 @@ import (
 	"nook/internal/win"
 )
 
-// timers on the hidden window: the icon size check while the desktop is in front, and the wait until explorer is done changing the icon list or shows a shortcut that went back.
+// timers on the hidden window: the icon size check while the desktop is in front, the wait until explorer is done changing the icon list or shows a shortcut that went back, and the wait until an installer or uninstaller is done.
 const (
 	layoutTimer   = 1
 	layoutCheckMs = 1000
 	iconTimer     = 2
 	iconSettleMs  = 250
+	checkTimer    = 3
+	checkSettleMs = 2000
 )
 
 // oleDragClass is the window class of the hidden window that holds the mouse while ole drag and drop runs, and lets go of it at the drop.
