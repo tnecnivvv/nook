@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"errors"
 	"fmt"
 	"unsafe"
 
@@ -18,13 +19,16 @@ const (
 	blockSize       = 4096
 )
 
-// iconList reads image rectangles from explorer's icon list; the list writes its answers into a block of memory inside explorer, which close frees.
+// iconList reads image rectangles from explorer's icon list; the list writes its answers into a block of memory inside explorer.
 // Note: virus scanners can report the write into explorer's memory as suspicious and block it, then Read falls back to the reported positions.
 type iconList struct {
 	hwnd    uintptr
 	process windows.Handle
 	block   uintptr
+	late    bool // an answer is still on its way, so the block belongs to explorer now
 }
+
+var errLate = errors.New("the icon list did not answer in time")
 
 func openList(hwnd uintptr) (*iconList, error) {
 	var pid uint32
@@ -43,13 +47,19 @@ func openList(hwnd uintptr) (*iconList, error) {
 	return &iconList{hwnd: hwnd, process: process, block: block}, nil
 }
 
+// close frees the block, unless explorer can still write a late answer into it; then its 4 KB stay until explorer ends.
 func (l *iconList) close() {
-	_ = win.VirtualFreeEx(l.process, l.block)
+	if !l.late {
+		_ = win.VirtualFreeEx(l.process, l.block)
+	}
 	_ = windows.CloseHandle(l.process)
 }
 
-// imageCenter returns the center of the image of icon i in screen pixels.
+// imageCenter returns the center of the image of icon i in screen pixels; after one answer that came too late it does not ask again.
 func (l *iconList) imageCenter(i uintptr) (win.Point, error) {
+	if l.late {
+		return win.Point{}, errLate
+	}
 	// the list reads which rectangle to give from left.
 	r := win.Rect{Left: lvirIcon}
 	if err := windows.WriteProcessMemory(l.process, l.block, (*byte)(unsafe.Pointer(&r)), unsafe.Sizeof(r), nil); err != nil {
@@ -57,6 +67,7 @@ func (l *iconList) imageCenter(i uintptr) (win.Point, error) {
 	}
 	ok, err := win.SendMessageTimeout(l.hwnd, lvmGetItemRect, i, l.block, sendTimeoutMs)
 	if err != nil {
+		l.late = true
 		return win.Point{}, fmt.Errorf("LVM_GETITEMRECT: %w", err)
 	}
 	if ok == 0 {
