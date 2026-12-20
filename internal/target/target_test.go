@@ -21,24 +21,28 @@ func TestLinkState(t *testing.T) {
 	tests := []struct {
 		name     string
 		to       string
+		search   bool
 		notFound bool // what the search of windows says
 		searched bool
 		want     State
 	}{
-		{"file is there", file, true, false, Alive},
-		{"folder is there", dir, true, false, Alive},
-		{"gone", gone, true, true, Missing},
-		{"moved, windows finds it", gone, false, true, Alive},
-		{"store app without a path", "", true, false, Alive},
-		{"network share", `\\server.invalid\share\app.exe`, true, false, Alive},
-		{"drive is not there", free + `\app.exe`, true, true, Missing},
-		{"drive has another letter now", free + `\app.exe`, false, true, Alive},
-		{"path without a drive", `app.exe`, true, false, Alive},
+		{"file is there", file, true, true, false, Alive},
+		{"folder is there", dir, true, true, false, Alive},
+		{"gone", gone, true, true, true, Missing},
+		{"moved, windows finds it", gone, true, false, true, Alive},
+		{"store app without a path", "", true, true, false, Alive},
+		{"network share", `\\server.invalid\share\app.exe`, true, true, false, Alive},
+		{"drive is not there", free + `\app.exe`, true, true, true, Missing},
+		{"drive has another letter now", free + `\app.exe`, true, false, true, Alive},
+		{"path without a drive", `app.exe`, true, true, false, Alive},
+		{"known missing, still gone", gone, false, false, false, Missing},
+		{"known missing, back at its path", file, false, true, false, Alive},
+		{"known missing, drive is not there", free + `\app.exe`, false, false, false, Missing},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			searched := false
-			got := linkState(tt.to, func() bool { searched = true; return tt.notFound })
+			got := linkState(tt.to, tt.search, func() bool { searched = true; return tt.notFound })
 			if got != tt.want || searched != tt.searched {
 				t.Errorf("state %d, searched %v, want %d, %v", got, searched, tt.want, tt.searched)
 			}
@@ -69,7 +73,7 @@ func TestCheckWithoutJudging(t *testing.T) {
 	}
 	var s Scan
 	for _, path := range []string{web, filepath.Join(dir, "gone.url"), filepath.Join(dir, "note.txt")} {
-		if got := s.Check(path); got != Alive {
+		if got := s.Check(path, true); got != Alive {
 			t.Errorf("%s: state %d, want alive", filepath.Base(path), got)
 		}
 	}

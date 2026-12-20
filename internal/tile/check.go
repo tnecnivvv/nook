@@ -37,18 +37,24 @@ func (s states) set(items []stack.Item, file string, st target.State) bool {
 	return true
 }
 
-// Check looks in the background whether the shortcuts of the stack still lead somewhere; until it is done the last known states stay.
-func (t *Tile) Check() {
+// Check looks in the background whether the shortcuts still lead somewhere.
+// Known missing targets are not searched again, see [Tile.check].
+func (t *Tile) Check() { t.check(false) }
+
+// check asks the checker about every shortcut; the last states stay until then.
+// Without all windows searches only for targets not known as missing.
+func (t *Tile) check(all bool) {
 	for i, it := range t.stack.Items {
-		t.m.checker.Add(checkKey{t: t, file: it.File}, t.stack.ItemPath(i))
+		search := all || t.states[it.File] != target.Missing
+		t.m.checker.Add(checkKey{t: t, file: it.File}, t.stack.ItemPath(i), search)
 	}
 	t.m.checker.Run()
 }
 
-// checkAll checks the shortcuts of every tile.
+// checkAll checks the shortcuts of every tile with a full search.
 func (m *Manager) checkAll() {
 	for _, t := range m.tiles {
-		t.Check()
+		t.check(true)
 	}
 }
 

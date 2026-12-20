@@ -15,8 +15,9 @@ type Result[K comparable] struct {
 }
 
 type job[K comparable] struct {
-	key  K
-	path string
+	key    K
+	path   string
+	search bool
 }
 
 // Checker checks shortcuts on a background thread, one batch at a time, and posts a message to a window for every shortcut that is done; its methods belong to the thread of that window.
@@ -33,14 +34,16 @@ func NewChecker[K comparable](hwnd uintptr, msg uint32) *Checker[K] {
 	return &Checker[K]{hwnd: hwnd, msg: msg}
 }
 
-// Add puts the shortcut file at path in line, once when its key is already waiting; Run starts checking.
-func (c *Checker[K]) Add(key K, path string) {
-	for _, j := range c.waiting {
-		if j.key == key {
+// Add puts the shortcut file at path in line, a waiting key only once.
+// search is passed to [Scan.Check]; a waiting key keeps it if either asked.
+func (c *Checker[K]) Add(key K, path string, search bool) {
+	for i := range c.waiting {
+		if c.waiting[i].key == key {
+			c.waiting[i].search = c.waiting[i].search || search
 			return
 		}
 	}
-	c.waiting = append(c.waiting, job[K]{key: key, path: path})
+	c.waiting = append(c.waiting, job[K]{key: key, path: path, search: search})
 }
 
 // Run starts a batch with every waiting shortcut, unless one runs.
@@ -85,7 +88,7 @@ func check[K comparable](jobs []job[K], out chan<- Result[K], hwnd uintptr, msg 
 	for _, j := range jobs {
 		r := Result[K]{Key: j.key}
 		if err == nil {
-			r.State = s.Check(j.path)
+			r.State = s.Check(j.path, j.search)
 		}
 		out <- r
 		if e := win.PostMessage(hwnd, msg, 0, 0); e != nil {

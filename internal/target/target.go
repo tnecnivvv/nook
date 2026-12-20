@@ -31,15 +31,16 @@ type Scan struct {
 	read bool
 }
 
-// Check returns the state of the shortcut file at path; it needs com on the calling thread and can take a second, because windows searches for a missing target.
-func (s *Scan) Check(path string) State {
+// Check returns the state of the shortcut file at path and needs com.
+// With search windows looks for a missing .lnk target, which takes up to 1 s.
+func (s *Scan) Check(path string, search bool) State {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".lnk":
 		to, err := win.LinkTarget(path)
 		if err != nil {
 			return Alive
 		}
-		return linkState(to, func() bool { return win.TargetMissing(path) })
+		return linkState(to, search, func() bool { return win.TargetMissing(path) })
 	case ".url":
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -59,12 +60,13 @@ func (s *Scan) Check(path string) State {
 	return Alive
 }
 
-// linkState judges the target path of a .lnk file; search looks for a moved target and reports whether it is missing, and it runs only when nothing is at the path.
-func linkState(to string, search func() bool) State {
+// linkState judges the target path of a .lnk file.
+// find reports whether a moved target is missing too; it runs only with search.
+func linkState(to string, search bool, find func() bool) State {
 	if !canJudge(to) {
 		return Alive
 	}
-	if _, err := os.Stat(to); !errors.Is(err, fs.ErrNotExist) || !search() {
+	if _, err := os.Stat(to); !errors.Is(err, fs.ErrNotExist) || search && !find() {
 		return Alive
 	}
 	return Missing
