@@ -73,3 +73,45 @@ func TestUnframe(t *testing.T) {
 		})
 	}
 }
+
+// TestUnframeEdges puts single dots into a framed picture: the cut has to hold all of them, and none may touch the band of the frame.
+func TestUnframeEdges(t *testing.T) {
+	tests := []struct {
+		name string
+		side int
+		dots [][2]int
+		want int // side of the cut, 0 for none
+	}{
+		{"corners of the 32 square", 96, [][2]int{{32, 32}, {63, 63}}, 32},
+		{"one left of it", 96, [][2]int{{31, 48}, {48, 48}}, 40},
+		{"one above it", 96, [][2]int{{48, 31}, {48, 48}}, 40},
+		{"one right of it", 96, [][2]int{{48, 48}, {64, 48}}, 40},
+		{"one below it", 96, [][2]int{{48, 48}, {48, 64}}, 40},
+		{"largest that fits", 60, [][2]int{{7, 30}, {52, 30}}, 48},
+		{"touches the band on the left", 60, [][2]int{{6, 30}}, 0},
+		{"touches the band at the top", 60, [][2]int{{30, 6}}, 0},
+		{"touches the band on the right", 60, [][2]int{{53, 30}}, 0},
+		{"touches the band at the bottom", 60, [][2]int{{30, 53}}, 0},
+		{"empty", 60, nil, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			img := &Image{W: tt.side, H: tt.side, Pix: make([]byte, tt.side*tt.side*4)}
+			for i := range tt.side {
+				for _, at := range [][2]int{{i, 0}, {i, tt.side - 1}, {0, i}, {tt.side - 1, i}} {
+					img.Pix[(at[1]*tt.side+at[0])*4+3] = 40
+				}
+			}
+			for _, d := range tt.dots {
+				img.Pix[(d[1]*tt.side+d[0])*4+3] = 255
+			}
+			got := 0
+			if out := unframe(img); out != nil {
+				got = out.W
+			}
+			if got != tt.want {
+				t.Errorf("cut %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

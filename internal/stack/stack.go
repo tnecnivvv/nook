@@ -119,6 +119,13 @@ func All() ([]*Stack, error) {
 		if !e.IsDir() {
 			continue
 		}
+		// a stack without its items folder holds no shortcuts, it is left over when nook was ended in the middle of dissolving.
+		if left := (&Stack{dir: filepath.Join(root, e.Name())}); !exists(filepath.Join(left.dir, itemsDir)) {
+			if err := left.remove(); err != nil {
+				errs = append(errs, fmt.Errorf("stack %s: %w", e.Name(), err))
+			}
+			continue
+		}
 		s, err := Load(e.Name())
 		if err != nil {
 			errs = append(errs, fmt.Errorf("stack %s: %w", e.Name(), err))
