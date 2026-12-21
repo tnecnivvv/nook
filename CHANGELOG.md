@@ -3,6 +3,29 @@
 Notable changes to Nook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.5.1 - 2026-12-21
+
+### Changed
+
+- When Nook crashes, the reason is in `debug.log` now.
+
+### Fixed
+
+- Nook froze when a shortcut with a name of about 250 characters went back to the desktop and the name was taken there. Names that get too long with a number are now cut and end with dots.
+- When Explorer took longer than a second to answer while Nook read the icon positions, the late answer could land in memory that Nook had already freed. Nook now leaves that memory alone and stops asking.
+- A stack that was only half dissolved because Nook was ended in between made `--uninstall` fail. Nook now cleans up what is left.
+- Opening a stack with a missing shortcut kept one CPU core busy for about a second every time. Nook now only searches for the missing target at start, after a program was installed or uninstalled, and once when it goes missing.
+- `--uninstall` said shortcuts were left behind when only other files were left in Nook's folder. It has its own message now.
+
+### Internal
+
+- `app`: the log file is also stderr and stays open until the process ends, because Go prints a crash after all deferred calls.
+- `desktop`: after a timeout the 4 KB block inside Explorer is not freed, and the remaining icons are not asked for.
+- `target`, `tile`: a check takes a flag that says whether Windows may search for a moved target. Opening a stack leaves it off for targets already known as missing.
+- `stack`: `All` removes stacks without an `items` folder. The search for a free name ends after 1000 tries.
+- Tests for loading, dissolving and uninstalling, fuzz tests for `stack.json`, `.url` files, the Steam library list and the title field, and random layouts for tiles and panel. CI also runs the race detector.
+- Go 1.27.5 fixes GO-2026-7038 in `encoding/json`.
+
 ## 0.5.0 - 2026-12-14
 
 ### Added
