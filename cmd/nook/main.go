@@ -24,11 +24,11 @@ import (
 )
 
 func init() {
-	// windows belong to the thread that created them, so main stays on one os thread.
+	// windows belong to the thread that made them, so main stays on one.
 	runtime.LockOSThread()
 }
 
-// hostClass is the class of the hidden window; nook.exe --uninstall finds a running nook by it.
+// hostClass is the hidden window, --uninstall finds a running nook by it.
 const hostClass = "Nook.Host"
 
 func main() {
@@ -66,7 +66,7 @@ func run() int {
 		log.Printf("stacks: %v", err)
 	}
 
-	// t stays nil while the window is created, because windows already sends messages during CreateWindowEx.
+	// nil while CreateWindowEx runs, which already sends messages.
 	var t *tray.Tray
 	var tiles *tile.Manager
 	var pop *popup.Popup
@@ -78,9 +78,9 @@ func run() int {
 		if pop.Handle(msg, wParam, lParam) {
 			return true
 		}
-		// the tiles only watch these messages, so the tray still gets every one of them.
+		// the tiles only watch, so the tray still gets every message.
 		tiles.Handle(msg, wParam, lParam)
-		// wm_close comes from nook.exe --uninstall and quits the same way as the tray menu.
+		// wm_close comes from nook.exe --uninstall.
 		if msg == win.WmClose {
 			quit()
 			return true
@@ -101,7 +101,7 @@ func run() int {
 			log.Printf("close window: %v", err)
 		}
 	}
-	if t, err = tray.New(w.HWnd, w.Instance, "Nook "+app.Version, quit); err != nil {
+	if t, err = tray.New(w.HWnd, w.Instance, "Nook "+app.Version, func() { tiles.NewStack() }, quit); err != nil {
 		log.Printf("tray: %v", err)
 		return 1
 	}
@@ -110,8 +110,7 @@ func run() int {
 		return 1
 	}
 	// without tiles nook keeps running, so it can still be quit from the tray.
-	// popup icons load when the mouse comes onto a tile, so stacks that are never opened cost no memory.
-	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify, func(a *tile.Tile) { pop.Open(a) }, func(a *tile.Tile) { pop.Preload(a) }, func() { pop.Close() }, func(s *stack.Stack) { pop.Forget(s) }, func(a *tile.Tile) { pop.Checked(a) }); err != nil {
+	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify, tileEvents{&pop}); err != nil {
 		log.Printf("tiles: %v", err)
 	} else {
 		factory, write := tiles.Graphics()
@@ -128,7 +127,21 @@ func run() int {
 	return code
 }
 
-// runUninstall writes no log, because debug.log is one of the files it deletes.
+// tileEvents hands the events of the tiles to the popup, created after them.
+type tileEvents struct{ pop **popup.Popup }
+
+func (e tileEvents) Open(t *tile.Tile) { (*e.pop).Open(t) }
+
+// Hovered loads the icons, so stacks that are never opened cost no memory.
+func (e tileEvents) Hovered(t *tile.Tile) { (*e.pop).Preload(t) }
+
+func (e tileEvents) Close() { (*e.pop).Close() }
+
+func (e tileEvents) Checked(t *tile.Tile) { (*e.pop).Checked(t) }
+
+func (e tileEvents) Dissolved(s *stack.Stack) { (*e.pop).Forget(s) }
+
+// runUninstall writes no log, it deletes debug.log.
 func runUninstall() int {
 	log.SetOutput(io.Discard)
 	if err := app.CloseRunning(hostClass, 5*time.Second); err != nil {

@@ -8,7 +8,7 @@ import (
 	"nook/internal/win"
 )
 
-// mouseMove shows the hover look and, while the button is down, starts or continues a drag.
+// mouseMove shows the hover look and drags while the button is down.
 func (t *Tile) mouseMove() {
 	if !t.tracking {
 		if err := win.TrackMouseEvent(&win.TrackMouseEventData{Flags: win.TmeLeave, HWnd: t.hwnd}); err != nil {
@@ -19,9 +19,7 @@ func (t *Tile) mouseMove() {
 	if !t.hover {
 		t.hover = true
 		win.InvalidateRect(t.hwnd)
-		if t.m.hovered != nil {
-			t.m.hovered(t)
-		}
+		t.m.events.Hovered(t)
 	}
 	// the tile of an open popup stays where the popup expects it.
 	if !t.pressed || t == t.m.lifted {
@@ -49,7 +47,7 @@ func (t *Tile) mouseLeave() {
 	win.InvalidateRect(t.hwnd)
 }
 
-// mouseDown ends a running slide in its cell and takes the mouse, so the tile keeps getting its moves while dragging; while a question is open it only cancels that.
+// mouseDown takes the mouse for a drag, or only cancels an open question.
 func (t *Tile) mouseDown() {
 	if t.m.cancelQuestion() {
 		return
@@ -65,25 +63,25 @@ func (t *Tile) mouseDown() {
 	win.InvalidateRect(t.hwnd)
 }
 
-// mouseUp ends a press or a drag; a click without dragging opens the popup.
+// mouseUp ends a press or a drag; without a drag the popup opens.
 func (t *Tile) mouseUp() {
 	if !t.pressed {
 		return
 	}
 	dragged := t.dragging
-	// cleared before ReleaseCapture, so its WM_CAPTURECHANGED finds nothing left to end.
+	// cleared first, so WM_CAPTURECHANGED finds nothing left to end.
 	t.pressed, t.dragging = false, false
 	win.ReleaseCapture()
 	if dragged {
 		t.drop()
 	}
 	win.InvalidateRect(t.hwnd)
-	if !dragged && t.m.open != nil {
-		t.m.open(t)
+	if !dragged {
+		t.m.events.Open(t)
 	}
 }
 
-// captureLost ends a press or drag when another window took the mouse; a drag snaps like a drop.
+// captureLost ends a press or a drag when another window took the mouse.
 func (t *Tile) captureLost() {
 	if !t.pressed {
 		return
@@ -96,7 +94,8 @@ func (t *Tile) captureLost() {
 	win.InvalidateRect(t.hwnd)
 }
 
-// drop slides the tile into the free grid cell nearest to its center on the monitor under that center and saves the cell; with no free cell it slides back to where the drag began and saves nothing, and while explorer keeps the grid of the old display scaling it saves the tile where it was let go.
+// drop slides the tile into the nearest free cell, or back without one.
+// Note: after a scaling change it stays where it was let go.
 func (t *Tile) drop() {
 	c := win.Point{X: t.x + t.size/2, Y: t.y + t.size/2}
 	mons, err := monitors()
@@ -113,7 +112,7 @@ func (t *Tile) drop() {
 		return
 	}
 	to := win.Point{X: t.x, Y: t.y}
-	// the grid is unknown until the next sign in, and the tile snaps at the next start.
+	// the grid is unknown until the next sign in.
 	if !errors.Is(readErr, desktop.ErrScaling) {
 		var ok bool
 		if to, ok = snap(c, m, t.m.lay, t.m.centers(t)); !ok {

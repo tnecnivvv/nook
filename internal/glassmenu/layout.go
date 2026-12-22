@@ -15,11 +15,11 @@ const (
 	textSize  = 14
 	textLift  = 0.9 // the capitals of segoe ui sit this far below the middle of their line
 	lineGap   = 4
+	lineSpace = 2*lineGap + 1 // a line with the gaps around it
 	radius    = 4
 	slide     = 8
 	anchorGap = 8
 	menuWidth = 200
-	lineTop   = pad + rowHeight + lineGap // below the header
 )
 
 // none stands for no row.
@@ -29,23 +29,35 @@ const none = -1
 type rows struct {
 	header bool
 	n      int
+	lines  []int // rows with a line above them
 }
 
 // top is where the first row starts.
 func (r rows) top() float32 {
 	if r.header {
-		return lineTop + 1 + lineGap
+		return pad + rowHeight + lineSpace
 	}
 	return pad
 }
 
 func (r rows) height() float32 {
-	return r.top() + float32(r.n)*rowHeight + pad
+	return r.top() + float32(r.n)*rowHeight + float32(len(r.lines))*lineSpace + pad
 }
 
 func (r rows) rect(i int) d2d.RectF {
 	y := r.top() + float32(i)*rowHeight
+	for _, l := range r.lines {
+		if l <= i {
+			y += lineSpace
+		}
+	}
 	return d2d.RectF{Left: pad, Top: y, Right: menuWidth - pad, Bottom: y + rowHeight}
+}
+
+// line is the line above row i.
+func (r rows) line(i int) d2d.RectF {
+	y := r.rect(i).Top - lineGap
+	return d2d.RectF{Left: pad, Top: y - 1, Right: menuWidth - pad, Bottom: y}
 }
 
 // at returns the row under a point, or none.
@@ -59,7 +71,7 @@ func (r rows) at(x, y float32) int {
 	return none
 }
 
-// step returns the row d rows after i, going around at the ends; from none it starts at the first or the last row.
+// step returns the row d rows after i, around the ends; none starts at an end.
 func (r rows) step(i, d int) int {
 	if i == none && d < 0 {
 		i = 0
@@ -67,14 +79,14 @@ func (r rows) step(i, d int) int {
 	return (i + d + r.n) % r.n
 }
 
-// placeAbove centers a w x h menu above a point and keeps it gap pixels away from the point and the edges of the work area.
+// placeAbove centers a menu above a point, gap pixels from it and the edges.
 func placeAbove(work win.Rect, p win.Point, w, h, gap int32) (x, y int32) {
 	x = max(work.Left+gap, min(p.X-w/2, work.Right-gap-w))
 	y = max(work.Top+gap, min(p.Y, work.Bottom)-gap-h)
 	return x, y
 }
 
-// placeAt puts a w x h menu to the right of and below a point, or on its other side where the work area is too small.
+// placeAt puts a menu right below a point, or on its other side without room.
 func placeAt(work win.Rect, p win.Point, w, h int32) (x, y int32) {
 	x, y = p.X, p.Y
 	if x+w > work.Right {

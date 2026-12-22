@@ -23,20 +23,20 @@ func (t *Tile) contextMenu() {
 		log.Printf("tile %s menu: %v", t.stack.ID, err)
 		return
 	}
-	t.m.closePopup()
+	t.m.events.Close()
 	t.m.closeMenu()
 	t.m.menu = glassmenu.New(t.m.instance, "", glassmenu.Item{Glyph: "\uE8A9", Text: "Dissolve stack", Run: t.askDissolve})
 	t.m.menu.Open(p, false)
 }
 
-// closeMenu closes the menu of a tile if one is open, because a press on a tile takes no focus from it.
+// closeMenu closes an open tile menu, a press on a tile takes no focus from it.
 func (m *Manager) closeMenu() {
 	if m.menu != nil {
 		m.menu.Close()
 	}
 }
 
-// cancelQuestion cancels an open question and reports whether there was one, so a click on a tile counts as a click beside the dialog.
+// cancelQuestion cancels an open question and reports whether there was one.
 func (m *Manager) cancelQuestion() bool {
 	if !m.dialog.IsOpen() {
 		return false
@@ -47,7 +47,7 @@ func (m *Manager) cancelQuestion() bool {
 
 // askDissolve asks before the stack is dissolved, also when it is empty.
 func (t *Tile) askDissolve() {
-	// files that were put into or taken out of the stack's folder by hand count too.
+	// files put into or taken out of the folder by hand count too.
 	if err := t.stack.Reconcile(); err != nil {
 		log.Printf("tile %s reconcile: %v", t.stack.ID, err)
 	}
@@ -56,7 +56,7 @@ func (t *Tile) askDissolve() {
 	t.m.dialog.Ask(center, dialog.Question{Title: title, Text: text, Action: "Dissolve", Run: t.dissolve})
 }
 
-// dissolve moves the shortcuts back and removes the tile; with a shortcut that can't be moved the tile stays.
+// dissolve moves the shortcuts back; the tile stays when one can't be moved.
 func (t *Tile) dissolve() {
 	backs, err := t.stack.Dissolve()
 	if err != nil {
@@ -65,7 +65,7 @@ func (t *Tile) dissolve() {
 	t.settle(backs, dissolveReport(backs, t.stack.Items, t.stack.Gone()), func() {})
 }
 
-// Remove puts shortcut i back where it came from and dissolves the stack once less than two are left; taken runs when the shortcut left the stack, before nook asks explorer for anything.
+// Remove puts shortcut i back; taken runs before explorer is asked.
 func (t *Tile) Remove(i int, taken func()) {
 	file := t.stack.Items[i].File
 	b, err := t.stack.Remove(i)
@@ -79,7 +79,7 @@ func (t *Tile) Remove(i int, taken func()) {
 	t.left(file, []stack.Back{b}, taken)
 }
 
-// Delete moves shortcut i to the recycle bin and dissolves the stack once less than two are left; taken runs when the shortcut left the stack, before nook asks explorer for anything.
+// Delete moves shortcut i to the recycle bin; taken runs like in [Tile.Remove].
 func (t *Tile) Delete(i int, taken func()) {
 	file, n := t.stack.Items[i].File, len(t.stack.Items)
 	if err := t.stack.Delete(i); err != nil {
@@ -93,7 +93,7 @@ func (t *Tile) Delete(i int, taken func()) {
 	t.left(file, nil, taken)
 }
 
-// left finishes after shortcut file left the stack, with backs when it went back where it came from: less than two that are left dissolve the stack.
+// left dissolves the stack once less than two shortcuts are left.
 func (t *Tile) left(file string, backs []stack.Back, taken func()) {
 	delete(t.states, file)
 	if len(t.stack.Items) > 1 {
@@ -109,18 +109,18 @@ func (t *Tile) left(file string, backs []stack.Back, taken func()) {
 	t.settle(backs, dissolveReport(backs, t.stack.Items, t.stack.Gone()), taken)
 }
 
-// settle brings the tile up to date after shortcuts went back: it is removed with its stack or gets new mini icons, then taken runs, the icons move next to it and report is shown unless it is empty.
+// settle updates or removes the tile, places the icons and shows the report.
 func (t *Tile) settle(backs []stack.Back, report string, taken func()) {
 	m := t.m
 	if t.stack.Gone() {
 		// removed before PutBack, so the first shortcut gets the cell of the tile.
 		m.tiles = slices.DeleteFunc(m.tiles, func(o *Tile) bool { return o == t })
 		t.destroy()
-		m.dissolved(t.stack)
+		m.events.Dissolved(t.stack)
 	} else {
 		t.Refresh()
 	}
-	// com handles messages while it waits for explorer, so the popup has to match the stack before.
+	// com handles messages while it waits, so the popup has to match before.
 	taken()
 	m.PutBack(t, backs)
 	if report != "" {
@@ -131,7 +131,7 @@ func (t *Tile) settle(backs []stack.Back, report string, taken func()) {
 // staysText follows the name of a shortcut that could not be moved.
 const staysText = " could not be moved and stays in the stack."
 
-// dissolveQuestion returns the title and the text of the question for a stack with n shortcuts.
+// dissolveQuestion returns title and text for a stack with n shortcuts.
 func dissolveQuestion(name string, n int) (title, text string) {
 	title, text = "Dissolve this stack?", "The shortcuts go back to the desktop."
 	if name != "" {
@@ -143,7 +143,7 @@ func dissolveQuestion(name string, n int) (title, text string) {
 	return title, text
 }
 
-// dissolveReport names the shortcuts that stayed in the stack or went back under a new name; it is empty when all went as asked.
+// dissolveReport names shortcuts that stayed or were renamed, empty for none.
 func dissolveReport(backs []stack.Back, left []stack.Item, gone bool) string {
 	var lines []string
 	switch {

@@ -46,7 +46,10 @@ func (m *Menu) paint() {
 	if m.rows.header {
 		header := d2d.RectF{Left: pad + inset, Top: pad - textLift, Right: menuWidth - pad - inset, Bottom: pad + rowHeight - textLift}
 		err = t.DrawText(m.header, m.gfx.text, header, p.secondary)
-		t.FillRect(d2d.RectF{Left: pad, Top: lineTop, Right: menuWidth - pad, Bottom: lineTop + 1}, p.line)
+		t.FillRect(m.rows.line(0), p.line)
+	}
+	for _, i := range m.rows.lines {
+		t.FillRect(m.rows.line(i), p.line)
 	}
 	for i := range m.items {
 		if e := m.paintRow(i, p); err == nil {
@@ -61,7 +64,7 @@ func (m *Menu) paint() {
 	}
 }
 
-// paintRow draws the symbol and the text of row i, on a lighter plate while it is hovered, pressed or selected.
+// paintRow draws row i, on a plate while it is hovered, pressed or selected.
 func (m *Menu) paintRow(i int, p palette) error {
 	t, q := m.gfx.target, m.rows.rect(i)
 	switch {

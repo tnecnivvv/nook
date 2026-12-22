@@ -1,4 +1,4 @@
-// Package glassmenu draws a small acrylic menu, above the tray icon or at a point like a context menu.
+// Package glassmenu draws a small acrylic menu for the tray and right clicks.
 package glassmenu
 
 import (
@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	// toggleGuard stops a tray click from reopening the menu it just closed, and a double key event from closing it.
+	// toggleGuard keeps one click or key press from toggling the menu twice.
 	toggleGuard = 300 * time.Millisecond
 )
 
@@ -28,6 +28,7 @@ const (
 type Item struct {
 	Glyph string // symbol in segoe fluent icons
 	Text  string
+	Line  bool   // draws a line above the row
 	Run   func() // runs after the menu is gone
 }
 
@@ -72,20 +73,26 @@ type graphics struct {
 
 // New prepares a menu; nothing is created until Toggle or Open.
 func New(instance uintptr, header string, items ...Item) *Menu {
-	return &Menu{instance: instance, header: header, items: items, rows: rows{header: header != "", n: len(items)}}
+	r := rows{header: header != "", n: len(items)}
+	for i, it := range items {
+		if it.Line {
+			r.lines = append(r.lines, i)
+		}
+	}
+	return &Menu{instance: instance, header: header, items: items, rows: r}
 }
 
-// Attach ties the menu to the window it opens from: the focus goes back there when a key or a row closes the menu, and away runs when any other window takes the focus.
+// Attach gives the focus back to owner; away runs when another window takes it.
 func (m *Menu) Attach(owner uintptr, away func()) {
 	m.owner, m.away = owner, away
 }
 
-// IsOpen reports whether the menu shows and is not closing; a nil menu is not open.
+// IsOpen reports whether the menu shows and is not closing, false on nil.
 func (m *Menu) IsOpen() bool {
 	return m != nil && m.hwnd != 0 && m.state != closing
 }
 
-// Toggle shows the menu above a screen point, or closes it when it is already open.
+// Toggle shows the menu above a screen point, or closes it when it is open.
 func (m *Menu) Toggle(p win.Point, keyboard bool) {
 	if m.hwnd != 0 {
 		if m.state != closing {
@@ -105,7 +112,7 @@ func (m *Menu) Toggle(p win.Point, keyboard bool) {
 	m.show(p, true, keyboard)
 }
 
-// Open shows the menu with a corner at a screen point; a menu that is still open moves there.
+// Open shows the menu at a screen point; a menu that is still open moves there.
 func (m *Menu) Open(p win.Point, keyboard bool) {
 	m.destroy()
 	m.show(p, false, keyboard)
@@ -130,7 +137,7 @@ func (m *Menu) Cancel() {
 	m.Close()
 }
 
-// giveBack moves the focus to the owner while the menu still has it, because windows picks any window once the menu is gone.
+// giveBack focuses the owner before the menu closes and windows picks a window.
 func (m *Menu) giveBack() {
 	if m.owner != 0 {
 		win.SetForegroundWindow(m.owner)

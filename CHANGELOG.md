@@ -3,6 +3,17 @@
 Notable changes to Nook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- "New stack" in the tray menu puts an empty stack into the first free spot from the top right of the main screen.
+
+### Internal
+
+- `tile`: `New` takes an `Events` interface instead of five callbacks. `NewStack` makes a tile while Nook runs and saves its position right away, so new stacks don't swap places.
+- `glassmenu`: an item can have a line above it.
+
 ## 0.5.1 - 2026-12-21
 
 ### Changed
