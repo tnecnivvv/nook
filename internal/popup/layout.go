@@ -28,8 +28,7 @@ const (
 	ringWidth   = 2
 	hintW       = 92 // the pill in place of a name after a failed start
 	hintH       = 20
-	badgeSize   = 22                  // the round warning sign of a dead entry
-	badgeOut    = 3                   // how far it reaches out of the bottom right corner of the plate
+	badgeSize   = 24                  // the round warning sign of a dead entry
 	edgeRoom    = ringGap + ringWidth // reach of the focus ring, kept clear of the clip
 )
 
@@ -104,8 +103,8 @@ func (g grid) icon(i int) d2d.RectF {
 // badge is the warning sign of a dead entry i in dip, without scrolling.
 func (g grid) badge(i int) d2d.RectF {
 	p := g.plate(i)
-	x, y := p.Right+badgeOut, p.Bottom+badgeOut
-	return d2d.RectF{Left: x - badgeSize, Top: y - badgeSize, Right: x, Bottom: y}
+	x, y := (p.Left+p.Right-badgeSize)/2, (p.Top+p.Bottom-badgeSize)/2
+	return d2d.RectF{Left: x, Top: y, Right: x + badgeSize, Bottom: y + badgeSize}
 }
 
 // label is the name of entry i in dip, without scrolling.

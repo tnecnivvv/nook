@@ -2,7 +2,6 @@ package popup
 
 import (
 	"log"
-	"strings"
 
 	"nook/internal/d2d"
 	"nook/internal/glass"
@@ -15,14 +14,16 @@ const (
 	tipPadX = 8
 	tipPadY = 5
 	tipMaxW = 320 // longer names wrap
-	tipGap  = 4   // between the last shown line of the label and the tooltip
 )
 
-// tooltip is the glass window that shows the full name of an entry whose label is cut and what is wrong with a dead one.
+// tooltip is the window over a label with the full name and why it is dead.
 type tooltip struct {
-	hwnd   uintptr
-	target *d2d.Target
-	layout *d2d.TextLayout
+	hwnd      uintptr
+	target    *d2d.Target
+	name, why *d2d.TextLayout // why is nil for an entry that works
+	w, h      float32         // in dip
+	nameH     float32
+	textH     float32 // of both together
 }
 
 // measureCut finds how many label lines the names take and which ones do not fit.
@@ -37,28 +38,39 @@ func (p *Popup) measureCut() {
 	}
 }
 
-// tipText is what the tooltip of an entry says: its name when the label cuts it, and below that why a dead one leads nowhere; it is empty for an entry without a tooltip.
-func tipText(name string, cut bool, st target.State) string {
-	var lines []string
-	if cut {
-		lines = append(lines, name)
-	}
+// tipText returns the lines of a tooltip, name is empty when there is none.
+func tipText(label string, cut bool, st target.State) (name, why string) {
 	switch st {
 	case target.NotInstalled:
-		lines = append(lines, "Not installed")
+		return label, "Not installed"
 	case target.Missing:
-		lines = append(lines, "Target is missing")
+		return label, "Target is missing"
 	}
-	return strings.Join(lines, "\n")
+	if cut {
+		return label, ""
+	}
+	return "", ""
 }
 
-// tipOf returns the text of the tooltip of entry i.
-func (p *Popup) tipOf(i int) string { return tipText(p.names[i], p.cut[i], p.states[i]) }
+// tipOf returns the texts of the tooltip of entry i.
+func (p *Popup) tipOf(i int) (name, why string) {
+	return tipText(p.names[i], p.cut[i], p.states[i])
+}
+
+// tipSize fits a tooltip around its text and over the label lines below it.
+func tipSize(name, why d2d.TextMetrics, lines int) (w, h float32) {
+	w = max(name.Width, why.Width) + 2*tipPadX
+	h = max(name.Height+why.Height, float32(lines)*lineH) + 2*tipPadY
+	return w, h
+}
 
 // hoverChanged hides the tooltip and, over an entry that has one, starts the wait before it shows.
 func (p *Popup) hoverChanged() {
 	p.hideTip()
-	if p.hover < 0 || p.tipOf(p.hover) == "" || p.menu.IsOpen() {
+	if p.hover < 0 || p.menu.IsOpen() {
+		return
+	}
+	if name, _ := p.tipOf(p.hover); name == "" {
 		return
 	}
 	if err := win.SetTimer(p.panel, tipTimer, win.GetDoubleClickTime()); err != nil {
@@ -66,7 +78,7 @@ func (p *Popup) hoverChanged() {
 	}
 }
 
-// showTip shows the tooltip of the hovered entry below its label.
+// showTip shows the tooltip of the hovered entry over its label.
 func (p *Popup) showTip() {
 	if p.hover < 0 || p.tip != nil || p.st != open {
 		return
@@ -82,28 +94,48 @@ func (p *Popup) showTip() {
 	win.UpdateWindow(tip.hwnd)
 }
 
-// newTip creates the hidden tooltip of entry i, centered below the last shown line of its label and moved up or sideways until it lies in the work area.
+// newTip creates the hidden tooltip of entry i, kept inside the work area.
 func (p *Popup) newTip(i int) (*tooltip, error) {
-	tip := &tooltip{}
-	var err error
-	if tip.layout, err = p.write.NewTextLayout(p.tipOf(i), p.tipFormat, tipMaxW, 1000); err != nil {
-		return tip, err
-	}
-	m, err := tip.layout.Metrics()
+	tip, err := p.layoutTip(i)
 	if err != nil {
 		return tip, err
 	}
-	w, h := px(m.Width+2*tipPadX, p.dpi), px(m.Height+2*tipPadY, p.dpi)
+	w, h := px(tip.w, p.dpi), px(tip.h, p.dpi)
 	lb := p.g.label(i)
 	cx := p.x + px((lb.Left+lb.Right)/2, p.dpi)
 	x := max(p.work.Left, min(cx-w/2, p.work.Right-w))
-	bottom := lb.Top + float32(p.lines[i])*lineH - p.scroll
-	y := min(p.y+px(bottom+tipGap, p.dpi), p.work.Bottom-h)
+	y := min(p.y+px(lb.Top-tipPadY-p.scroll, p.dpi), p.work.Bottom-h)
 	if tip.hwnd, err = glass.NewWindow(p.instance, tipClass, win.WsExToolWindow|win.WsExTopmost|win.WsExNoActivate, p.dark, x, y, w, h); err != nil {
 		return tip, err
 	}
 	tip.target, err = p.factory.NewTarget(tip.hwnd, uint32(w), uint32(h), p.dpi)
 	return tip, err
+}
+
+// layoutTip lays out the texts of the tooltip of entry i, without a window.
+func (p *Popup) layoutTip(i int) (*tooltip, error) {
+	tip := &tooltip{}
+	name, why := p.tipOf(i)
+	var err error
+	if tip.name, err = p.write.NewTextLayout(name, p.tipFormat, tipMaxW, 1000); err != nil {
+		return tip, err
+	}
+	nm, err := tip.name.Metrics()
+	if err != nil {
+		return tip, err
+	}
+	var wm d2d.TextMetrics
+	if why != "" {
+		if tip.why, err = p.write.NewTextLayout(why, p.tipFormat, tipMaxW, 1000); err != nil {
+			return tip, err
+		}
+		if wm, err = tip.why.Metrics(); err != nil {
+			return tip, err
+		}
+	}
+	tip.w, tip.h = tipSize(nm, wm, p.lines[i])
+	tip.nameH, tip.textH = nm.Height, nm.Height+wm.Height
+	return tip, nil
 }
 
 // hideTip stops the wait and removes the tooltip.
@@ -119,7 +151,8 @@ func (p *Popup) hideTip() {
 
 func (t *tooltip) destroy() {
 	t.target.Release()
-	t.layout.Release()
+	t.name.Release()
+	t.why.Release()
 	if t.hwnd == 0 {
 		return
 	}
@@ -128,16 +161,26 @@ func (t *tooltip) destroy() {
 	}
 }
 
-// paintTip draws the text on the tooltip's glass.
+// paintTip answers the paint message of the tooltip.
 func (p *Popup) paintTip() {
 	var ps win.PaintStruct
 	win.BeginPaint(p.tip.hwnd, &ps)
 	defer win.EndPaint(p.tip.hwnd, &ps)
 	t := p.tip.target
 	t.BeginDraw()
-	t.Clear(d2d.ColorF{})
-	t.DrawTextLayout(p.tip.layout, tipPadX, tipPadY, p.palette().text)
+	p.tip.draw(t, p.palette())
 	if err := t.EndDraw(); err != nil {
 		log.Printf("popup tooltip paint: %v", err)
+	}
+}
+
+// draw fills the tooltip and centers its texts.
+func (t *tooltip) draw(to *d2d.Target, pal palette) {
+	to.Clear(pal.tip)
+	// the text boxes are tipMaxW wide and reach out on both sides.
+	x, y := (t.w-tipMaxW)/2, (t.h-t.textH)/2
+	to.DrawTextLayout(t.name, x, y, pal.text)
+	if t.why != nil {
+		to.DrawTextLayout(t.why, x, y+t.nameH, pal.warn)
 	}
 }

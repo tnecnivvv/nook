@@ -15,6 +15,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Nook starts with Windows once you put the first shortcut into a stack, and tells you so. "Start with Windows" in the tray menu turns it off and on. The switch also shows when it was turned off in Task Manager.
 - `--uninstall` removes the start with Windows too.
 
+### Changed
+
+- The warning sign of a dead shortcut is orange and sits in the middle of its icon.
+- The tooltip opens right over the name. It shows the full name and, for a dead shortcut, what is wrong below it.
+
 ### Fixed
 
 - On small screens with high scaling a stack with four rows reached below the screen. The popup shows fewer rows there and scrolls.
@@ -24,7 +29,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - `tile`: `New` takes an `Events` interface instead of five callbacks. `NewStack` makes a tile while Nook runs and saves its position right away, so new stacks don't swap places.
 - `glassmenu`: an item can have a line above it.
-- `popup`: `fit` cuts the shown rows to the height of the work area. A stack without entries has no picture of its rows, and the arrow keys do nothing there.
+- `popup`: `fit` cuts the shown rows to the height of the work area. A stack without entries has no picture of its rows, and the arrow keys do nothing there. The tooltip lays out name and reason as two texts, so the reason gets its own color.
 - `drop`: new package, takes files that Explorer drags onto a window. It answers every drop with "nothing done", so Explorer never moves or deletes a file itself. The main thread starts OLE instead of plain COM for it.
 - `stack`: `AddAll` replaces `Add` and goes on when one shortcut can't be moved. Both checks and moves are in `add.go` now.
 - `tile`: `swell.go` has the growing and `drop.go` moves the shortcuts after Explorer is done with the drop.

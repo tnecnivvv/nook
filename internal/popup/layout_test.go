@@ -316,16 +316,12 @@ func TestRest(t *testing.T) {
 	}
 }
 
-func TestBadgeStaysAboveName(t *testing.T) {
+func TestBadgeIsCentered(t *testing.T) {
 	g := newGrid(5)
 	for i := range g.n {
-		b, p, s := g.badge(i), g.plate(i), g.slot(i)
-		if b.Right <= p.Right || b.Bottom <= p.Bottom || b.Right > s.Right {
-			t.Errorf("badge %d at %v does not sit on the corner of plate %v in slot %v", i, b, p, s)
-		}
-		// the name is drawn from the picture, which must not hold a piece of the sign.
-		if b.Bottom > g.nameSlot(i).Top {
-			t.Errorf("badge %d ends at %v, below the top %v of the name", i, b.Bottom, g.nameSlot(i).Top)
+		b, p := g.badge(i), g.plate(i)
+		if b.Left-p.Left != p.Right-b.Right || b.Top-p.Top != p.Bottom-b.Bottom || b.Left <= p.Left {
+			t.Errorf("badge %d at %v is not in the middle of plate %v", i, b, p)
 		}
 	}
 }

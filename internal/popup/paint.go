@@ -17,7 +17,8 @@ const (
 	hintText   = "Couldn't open"
 	hintLift   = 0.8  // how far the capitals of the hint sit below the middle of their line
 	deadAlpha  = 0.45 // opacity of the icon and the name of a dead entry
-	badgeGlyph = "\uE7BA"
+	badgeText  = "!"
+	badgeLift  = 1 // how far the sign sits below the middle of its line
 )
 
 // palette holds the colors of one theme.
@@ -27,6 +28,7 @@ type palette struct {
 	press, ring, bar            d2d.ColorF
 	field, selection            d2d.ColorF
 	hint, hintText              d2d.ColorF
+	tip, warn                   d2d.ColorF
 }
 
 var (
@@ -43,6 +45,8 @@ var (
 		selection:   d2d.ColorF{A: 0.14},
 		hint:        d2d.ColorF{A: 0.70},
 		hintText:    d2d.ColorF{R: 1, G: 1, B: 1, A: 1},
+		tip:         d2d.ColorF{R: 0.98, G: 0.98, B: 0.98, A: 0.94},
+		warn:        d2d.ColorF{R: 0.66, G: 0.32, B: 0, A: 1},
 	}
 	darkPalette = palette{
 		tint:        d2d.ColorF{},
@@ -57,14 +61,15 @@ var (
 		selection:   d2d.ColorF{R: 1, G: 1, B: 1, A: 0.22},
 		hint:        d2d.ColorF{A: 0.50},
 		hintText:    d2d.ColorF{R: 1, G: 1, B: 1, A: 1},
+		tip:         d2d.ColorF{R: 0.20, G: 0.20, B: 0.21, A: 0.94},
+		warn:        d2d.ColorF{R: 1, G: 0.70, B: 0.25, A: 1},
 	}
 )
 
 // colors of the warning sign on a dead entry, the same in both themes.
 var (
-	badgeFill = d2d.ColorF{R: 0.11, G: 0.11, B: 0.118, A: 0.92}
-	badgeEdge = d2d.ColorF{R: 1, G: 1, B: 1, A: 0.22}
-	badgeSign = d2d.ColorF{R: 1, G: 0.82, B: 0.4, A: 1}
+	badgeFill = d2d.ColorF{R: 0.88, G: 0.48, B: 0, A: 1}
+	badgeSign = d2d.ColorF{R: 1, G: 1, B: 1, A: 1}
 )
 
 func (p *Popup) palette() palette {
@@ -229,9 +234,7 @@ func (p *Popup) drawEntry(t *d2d.Target, i int, v view, scroll float32, pal pale
 // drawBadge draws the warning sign of a dead entry i.
 func (p *Popup) drawBadge(t *d2d.Target, i int, scroll float32, alpha float32) error {
 	r := snap(p.g.badge(i), scroll, p.dpi)
-	radius := (r.Right - r.Left) / 2
-	t.FillRoundedRect(r, radius, fade(badgeFill, alpha))
-	edge := d2d.RectF{Left: r.Left + 0.5, Top: r.Top + 0.5, Right: r.Right - 0.5, Bottom: r.Bottom - 0.5}
-	t.DrawRoundedRect(edge, radius-0.5, 1, fade(badgeEdge, alpha))
-	return t.DrawText(badgeGlyph, p.badgeFormat, r, fade(badgeSign, alpha))
+	t.FillRoundedRect(r, (r.Right-r.Left)/2, fade(badgeFill, alpha))
+	r.Top, r.Bottom = r.Top-badgeLift, r.Bottom-badgeLift
+	return t.DrawText(badgeText, p.badgeFormat, r, fade(badgeSign, alpha))
 }

@@ -119,8 +119,8 @@ var (
 	titleFormat = d2d.Format{Family: "Segoe UI Variable Display", Size: 20, Weight: d2d.Semibold, Center: true, Middle: true, Ellipsis: true}
 	labelFormat = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Wrap: true, Ellipsis: true}
 	hintFormat  = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Middle: true, Ellipsis: true}
-	tipFormat   = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Wrap: true}
-	badgeFormat = d2d.Format{Family: "Segoe Fluent Icons", Size: 12, Weight: d2d.Regular, Center: true, Middle: true}
+	tipFormat   = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Wrap: true}
+	badgeFormat = d2d.Format{Family: "Segoe UI Variable Text", Size: 17, Weight: d2d.Semibold, Center: true, Middle: true}
 	editFormat  = d2d.Format{Family: "Segoe UI Variable Display", Size: 20, Weight: d2d.Semibold, Middle: true}
 )
 
