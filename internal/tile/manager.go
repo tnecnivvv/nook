@@ -44,9 +44,12 @@ type Manager struct {
 	watching       bool            // the desktop is in front, so the layout timer runs
 	busy           bool            // explorer is being asked for the grid or the tiles are being placed
 	hinted         bool            // the sign out hint was shown and no read worked since
+	stale          bool            // the icons changed since the last read
 	lifted         *Tile           // kept above the veil of an open popup
 	back           []desktop.Place // shortcuts that went back and the cells they get
 	backUntil      time.Time       // when the wait for them ends
+	gone           gone            // shortcuts under a new tile that explorer may still show
+	drag           *drag           // the running drag and drop of explorer, or nil
 	notify         func(text string)
 	events         Events
 }
@@ -57,7 +60,7 @@ const scalingHint = "Display scaling changed. Sign out and back in so Nook can p
 // New creates a tile for every stack; notify shows a windows notification.
 // Note: a tile that fails is logged and left out.
 func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string), events Events) (*Manager, error) {
-	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), notify: notify, events: events, icons: icon.NewLoader[iconKey](host, wmIcons), checker: target.NewChecker[checkKey](host, wmChecked)}
+	m := &Manager{host: host, instance: instance, dark: theme.IsDark(), gone: gone{}, notify: notify, events: events, icons: icon.NewLoader[iconKey](host, wmIcons), checker: target.NewChecker[checkKey](host, wmChecked)}
 	msg, err := win.RegisterWindowMessage("TaskbarCreated")
 	if err != nil {
 		return nil, err
@@ -67,6 +70,9 @@ func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string)
 		return nil, err
 	}
 	if err := registerClass(instance, labelClass, labelProc); err != nil {
+		return nil, err
+	}
+	if err := registerClass(instance, overlayClass, overlayProc); err != nil {
 		return nil, err
 	}
 	mons, err := monitors()
@@ -111,6 +117,7 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 	switch msg {
 	case m.taskbarCreated:
 		m.dialog.Destroy()
+		m.endDrag()
 		// a drag that ended with explorer never leaves its tile.
 		for _, t := range m.tiles {
 			t.setOver(false)
@@ -125,7 +132,10 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 		m.takeStates()
 	case wmPrograms:
 		m.startCheckTimer()
+	case wmOverlayIcons:
+		m.drag.iconsLoaded()
 	case win.WmDisplayChange:
+		m.endDrag()
 		m.dialog.Destroy()
 		m.placeAll()
 	case win.WmSettingChange:
@@ -141,8 +151,8 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 		case layoutTimer:
 			m.checkLayout()
 		case iconTimer:
-			// a read still running keeps the timer, so the tiles dodge after it.
-			if !m.busy {
+			// a running read or drag keeps the timer, the tiles dodge after it.
+			if !m.busy && !m.drag.running() {
 				win.KillTimer(m.host, iconTimer)
 				if m.placeBack() {
 					m.dodge()
@@ -187,7 +197,7 @@ func (m *Manager) relayout(glide bool) {
 		log.Printf("tiles desktop grid: %v", err)
 		return
 	}
-	m.lay = lay
+	m.takeLayout(lay)
 	stacks := make([]*stack.Stack, len(m.tiles))
 	for i, t := range m.tiles {
 		stacks[i] = t.stack
@@ -234,8 +244,13 @@ func (m *Manager) readIcons(p monitor) error {
 	if float64(g.Icon) != m.lay.icon || g.Cell != m.lay.cell {
 		return nil
 	}
-	m.lay = newLayout(g, p)
+	m.takeLayout(newLayout(g, p))
 	return nil
+}
+
+// takeLayout keeps a layout explorer just gave.
+func (m *Manager) takeLayout(lay layout) {
+	m.lay, m.stale = m.gone.hide(lay, time.Now()), false
 }
 
 // readDone shows the sign out hint on ErrScaling, once until a read works.
@@ -291,6 +306,7 @@ func (m *Manager) Close() {
 	if active == m {
 		active = nil
 	}
+	m.endDrag()
 	m.watcher.Close()
 	m.watcher = nil
 	m.watchLayout(false)

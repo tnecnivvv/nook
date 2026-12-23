@@ -69,6 +69,7 @@ func slidePoint(from, to win.Point, p float64) win.Point {
 
 // ease returns the value between from and to at progress p, slower at the end.
 func ease(from, to int32, p float64) int32 {
-	e := 1 - (1-p)*(1-p)*(1-p)
-	return from + int32(math.Round(float64(to-from)*e))
+	return from + int32(math.Round(float64(to-from)*easeShare(p)))
 }
+
+func easeShare(p float64) float64 { return 1 - (1-p)*(1-p)*(1-p) }

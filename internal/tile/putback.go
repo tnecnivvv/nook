@@ -2,6 +2,7 @@ package tile
 
 import (
 	"log"
+	"strings"
 	"time"
 
 	"nook/internal/desktop"
@@ -16,13 +17,15 @@ const (
 	backMs = 10
 )
 
-// PutBack moves the icons of shortcuts that just went back to the desktop into the free grid cells nearest to t, the first one to the nearest; once t is closed, that is the cell t was in. No tile dodges until explorer shows the icons, because they lie somewhere else for a moment.
-// Note: with auto arrange on, without a grid from explorer or with no free cell left, an icon stays where explorer puts it.
+// PutBack puts shortcuts that went back into the free cells nearest to t.
+// No tile dodges until explorer shows them, they lie elsewhere for a moment.
+// Note: with auto arrange or no free cell explorer places the icons.
 func (m *Manager) PutBack(t *Tile, backs []stack.Back) {
 	var paths []string
 	for _, b := range backs {
 		if b.OnDesktop() {
 			paths = append(paths, b.Path)
+			delete(m.gone, strings.ToLower(b.Path))
 		}
 	}
 	if len(paths) == 0 {
@@ -34,7 +37,7 @@ func (m *Manager) PutBack(t *Tile, backs []stack.Back) {
 	}
 }
 
-// reserve picks the cells for the files at paths, before explorer shows them, and starts the wait for them.
+// reserve picks the cells for new files and starts the wait for their icons.
 func (m *Manager) reserve(t *Tile, paths []string) {
 	mons, err := monitors()
 	if err != nil {
@@ -62,13 +65,14 @@ func (m *Manager) reserve(t *Tile, paths []string) {
 	m.startIconTimer(backMs)
 }
 
-// placeBack moves the icons explorer shows by now and reports whether no one is waiting for an icon, so the tiles may dodge.
+// placeBack moves the icons explorer shows by now.
+// It reports whether none is missing, so the tiles may dodge.
 func (m *Manager) placeBack() bool {
 	n := len(m.back)
 	if n == 0 {
 		return true
 	}
-	// started before the look at the desktop, so an event that comes meanwhile can still shorten it.
+	// started before the look, so an event meanwhile can still shorten it.
 	m.startIconTimer(uint32(max(time.Until(m.backUntil).Milliseconds(), 0)) + backMs)
 	m.busy = true
 	missing, err := desktop.PlaceIcons(m.back)
@@ -76,7 +80,7 @@ func (m *Manager) placeBack() bool {
 	if err != nil {
 		log.Printf("put back: %v", err)
 	}
-	// com handles messages while it waits for explorer, so more icons can have been added behind the ones just placed, or all dropped.
+	// com handles messages while it waits, so m.back can have changed.
 	m.back = append(missing, m.back[min(n, len(m.back)):]...)
 	if len(m.back) > 0 && time.Now().Before(m.backUntil) {
 		return false
@@ -89,7 +93,7 @@ func (m *Manager) placeBack() bool {
 	return false
 }
 
-// freeCells returns the centers of up to n free cells of r, nearest to c first; a cell is free when neither the center of an icon nor a point of taken lies in it.
+// freeCells returns the centers of up to n free cells of r, nearest to c first.
 func freeCells(n int, c win.Point, r raster, icons, taken []win.Point) []win.Point {
 	used := r.used(icons, taken)
 	var out []win.Point

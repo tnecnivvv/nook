@@ -29,12 +29,17 @@ var (
 	}
 )
 
-// tint returns the color over the acrylic for the current theme and mouse state.
-func (t *Tile) tint() d2d.ColorF {
-	p := lightTints
-	if t.m.dark {
-		p = darkTints
+// tints returns the colors of the current theme.
+func (m *Manager) tints() tints {
+	if m.dark {
+		return darkTints
 	}
+	return lightTints
+}
+
+// tint returns the color over the acrylic for what the mouse does.
+func (t *Tile) tint() d2d.ColorF {
+	p := t.m.tints()
 	switch {
 	case t.over:
 		return p.over

@@ -9,7 +9,8 @@ import (
 	"nook/internal/win"
 )
 
-// timers on the hidden window: the icon size check while the desktop is in front, the wait until explorer is done changing the icon list or shows a shortcut that went back, and the wait until an installer or uninstaller is done.
+// timers on the hidden window: icon size check, wait for a quiet icon list,
+// wait for the end of an install.
 const (
 	layoutTimer   = 1
 	layoutCheckMs = 1000
@@ -19,7 +20,7 @@ const (
 	checkSettleMs = 2000
 )
 
-// oleDragClass is the window class of the hidden window that holds the mouse while ole drag and drop runs, and lets go of it at the drop.
+// oleDragClass is the window that holds the mouse during a drag and drop.
 const oleDragClass = "CLIPBRDWNDCLASS"
 
 var (
@@ -46,17 +47,23 @@ func winEvent(hook, event, hwnd, object, child, thread, time uintptr) uintptr {
 		if hwnd != 0 && hwnd == m.listView && int32(object) == win.ObjIdClient {
 			m.iconsChanged()
 		}
-	case win.EventSystemCaptureEnd:
-		// explorer sends nothing else when an icon is dropped, also when it lands in the cell of a tile through the label or the cell edge.
+	case win.EventSystemCaptureStart:
 		if className(hwnd) == oleDragClass {
+			m.startDrag()
+		}
+	case win.EventSystemCaptureEnd:
+		// explorer sends nothing else when an icon is dropped.
+		if className(hwnd) == oleDragClass {
+			m.drag.release()
 			m.iconsChanged()
 		}
 	}
 	return 0
 }
 
-// attach finds explorer's desktop icons, hooks the events of the foreground window, of explorer's windows and icon list and of explorer's drops, and handles the window in front now; it runs at start and after explorer restarts.
-// Note: a drag and drop inside a folder window of explorer ends the same way, so it reads the icons once more and moves no tile unless an icon sits in its cell.
+// attach finds explorer's desktop icons and hooks its events.
+// It runs at start and after explorer restarts.
+// Note: drags inside folder windows of explorer count too.
 func (m *Manager) attach() {
 	unhook(&m.showHook)
 	unhook(&m.dropHook)
@@ -77,7 +84,7 @@ func (m *Manager) attach() {
 		if m.showHook, err = win.SetWinEventHook(win.EventObjectCreate, win.EventObjectReorder, hookProc, pid, win.WinEventOutOfContext); err != nil {
 			log.Printf("tiles show hook: %v", err)
 		}
-		if m.dropHook, err = win.SetWinEventHook(win.EventSystemCaptureEnd, win.EventSystemCaptureEnd, hookProc, pid, win.WinEventOutOfContext); err != nil {
+		if m.dropHook, err = win.SetWinEventHook(win.EventSystemCaptureStart, win.EventSystemCaptureEnd, hookProc, pid, win.WinEventOutOfContext); err != nil {
 			log.Printf("tiles drop hook: %v", err)
 		}
 	}
@@ -101,9 +108,11 @@ func (m *Manager) setIconsShown(on bool) {
 	}
 }
 
-// iconsChanged starts the wait of 250 ms again, after which the tiles dodge the icons that landed in their cells; explorer rebuilds the list with one event per icon, so this gives one read. While shortcuts that went back are missing, it looks for them almost at once instead.
-// Note: explorer sends no event for an icon a program moves without rebuilding the list, so a tile notices it only at the next event.
+// iconsChanged starts the wait for a quiet icon list, then the tiles dodge.
+// While shortcuts that went back are missing it looks almost at once.
+// Note: an icon moved by a program sends no event, tiles see it with the next.
 func (m *Manager) iconsChanged() {
+	m.stale = true
 	if len(m.back) > 0 {
 		m.startIconTimer(backMs)
 		return
@@ -117,7 +126,8 @@ func (m *Manager) startIconTimer(ms uint32) {
 	}
 }
 
-// foreground watches the icon size while the desktop is in front, raises the tiles while "show desktop" covers them and puts them back at the bottom once another window comes to the front.
+// foreground watches the icon size while the desktop is in front.
+// "show desktop" covers the tiles, so they are raised until it ends.
 func (m *Manager) foreground(hwnd uintptr) {
 	desk := isDesktop(hwnd)
 	m.watchLayout(desk)
@@ -129,7 +139,8 @@ func (m *Manager) foreground(hwnd uintptr) {
 	}
 }
 
-// watchLayout starts or stops the timer that checks the icon size; the view menu and ctrl with the mouse wheel change it only while the desktop is in front.
+// watchLayout starts or stops the check of the icon size.
+// The size can only change while the desktop is in front.
 func (m *Manager) watchLayout(on bool) {
 	if on == m.watching {
 		return
@@ -145,10 +156,11 @@ func (m *Manager) watchLayout(on bool) {
 	}
 }
 
-// checkLayout reads the icon size, the grid cell and the arrange flags: a new size or cell, or the first grid after a guessed one, places all tiles again, new flags let them dodge the icons explorer moved; it logs no errors, because it runs every second while the desktop is in front.
+// checkLayout places all tiles again when explorer has a new grid.
+// It logs no errors, it runs every second.
 func (m *Manager) checkLayout() {
-	// com handles window messages while it waits for explorer, so a slow explorer would start reads inside reads.
-	if m.busy {
+	// com handles messages while it waits, which would start a second read.
+	if m.busy || m.drag.running() {
 		return
 	}
 	m.busy = true
@@ -172,7 +184,7 @@ func isDesktop(hwnd uintptr) bool {
 	return c == "Progman" || c == "WorkerW"
 }
 
-// covered reports whether desk lies above the tiles in the z-order, which is what "show desktop" does to them.
+// covered reports whether desk lies above the tiles.
 func (m *Manager) covered(desk uintptr) bool {
 	if len(m.tiles) == 0 {
 		return false
@@ -185,7 +197,7 @@ func (m *Manager) covered(desk uintptr) bool {
 	return false
 }
 
-// setRaised moves all tiles to the top of the z-order or back to the bottom; windows moves each label along, because it is owned by its tile.
+// setRaised moves all tiles to the top of the z-order or to the bottom.
 func (m *Manager) setRaised(on bool) {
 	m.raised = on
 	for _, t := range m.tiles {
@@ -195,9 +207,18 @@ func (m *Manager) setRaised(on bool) {
 	}
 }
 
-// zAfter is the z-order place of a tile: topmost while "show desktop" is on or a popup is open from it, else the bottom, which loses topmost too.
+// zAfter is the z-order place of a tile: the bottom right above the desktop,
+// topmost during "show desktop" or while its popup is open.
 func (m *Manager) zAfter(t *Tile) uintptr {
-	if m.raised || t == m.lifted {
+	if t == m.lifted {
+		return win.HwndTopmost
+	}
+	return m.zDesktop()
+}
+
+// zDesktop is the z-order place right above the desktop.
+func (m *Manager) zDesktop() uintptr {
+	if m.raised {
 		return win.HwndTopmost
 	}
 	return win.HwndBottom
