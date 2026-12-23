@@ -28,19 +28,21 @@ const (
 // svgioAllView counts all items of the view, not only the selected ones.
 const svgioAllView = 2
 
-// folder flags that let explorer move icons without an event: auto arrange and align to grid.
+// folder flags that let explorer move icons without an event.
 const (
 	AutoArrange   = 0x1
 	fwfSnapToGrid = 0x4
 )
 
-// how many pixels below the reported point explorer draws the top of an icon image: the image edge with auto arrange off, the cell edge with it on.
+// pixels from the reported point down to the image: from the image edge
+// with auto arrange off, from the cell edge with it on.
 const (
 	imageBelowEdge = 5
 	imageBelowCell = 2
 )
 
-// ErrScaling is the error of a read while explorer still reports the grid of the display scaling before the last change, which lasts until the next sign in.
+// ErrScaling is returned from a change of the scaling until the next sign in.
+// Explorer reports the old grid that long.
 var ErrScaling = errors.New("explorer still reports the grid of the previous display scaling")
 
 // Grid is how explorer lays out the desktop icons.
@@ -48,10 +50,12 @@ type Grid struct {
 	Icon    int32       // edge of an icon image in dip, as set in the view menu or with ctrl and the mouse wheel
 	Cell    win.Point   // width and height of a grid cell in pixels
 	Icons   []win.Point // center of every icon image in screen pixels
+	Names   []string    // path of every icon, nil when they could not be read
 	Arrange uint32      // auto arrange and align to grid as folder flags; switching them moves icons without an event
 }
 
-// Read returns the grid with the image center of every icon, from explorer's image rectangles or, when those fail, from the positions it reports.
+// Read returns the grid with the center and the path of every icon.
+// Without image rectangles the centers come from the reported positions.
 func Read() (Grid, error) {
 	fv, err := open()
 	if err != nil {
@@ -62,21 +66,27 @@ func Read() (Grid, error) {
 	if err != nil {
 		return Grid{}, err
 	}
-	if g.Icons, err = imageCenters(ListView()); err == nil {
-		return g, nil
+	if g.Icons, err = imageCenters(ListView()); err != nil {
+		log.Printf("desktop icon rectangles, falling back to positions: %v", err)
+		if g.Icons, err = icons(fv); err != nil {
+			return Grid{}, err
+		}
+		k := (g.Icon*int32(dpi) + 48) / 96
+		for i, p := range g.Icons {
+			g.Icons[i] = imageCenter(p, g.Arrange&AutoArrange != 0, g.Cell.X, k)
+		}
 	}
-	log.Printf("desktop icon rectangles, falling back to positions: %v", err)
-	if g.Icons, err = icons(fv); err != nil {
-		return Grid{}, err
+	if g.Names, err = names(fv); err != nil {
+		log.Printf("desktop icon names: %v", err)
 	}
-	k := (g.Icon*int32(dpi) + 48) / 96
-	for i, p := range g.Icons {
-		g.Icons[i] = imageCenter(p, g.Arrange&AutoArrange != 0, g.Cell.X, k)
+	// an icon came or went between the two reads.
+	if len(g.Names) != len(g.Icons) {
+		g.Names = nil
 	}
 	return g, nil
 }
 
-// ReadSize returns the grid without the icon centers, which cost three calls into explorer per icon.
+// ReadSize returns the grid without icons, which cost several calls each.
 func ReadSize() (Grid, error) {
 	fv, err := open()
 	if err != nil {
@@ -87,7 +97,7 @@ func ReadSize() (Grid, error) {
 	return g, err
 }
 
-// size reads the icon size, the grid cell and the arrange flags, and returns the dpi of the icon list with them.
+// size reads the grid without icons and returns the dpi of the icon list.
 func size(fv *com.Object) (Grid, uint32, error) {
 	dpi, err := listDpi()
 	if err != nil {
@@ -109,14 +119,14 @@ func size(fv *com.Object) (Grid, uint32, error) {
 		return Grid{}, 0, err
 	}
 	g.Arrange = flags & (AutoArrange | fwfSnapToGrid)
-	// tiles are sized and placed with these values, and a zero cell would divide by zero there.
+	// a zero cell would divide by zero later.
 	if g.Icon <= 0 || g.Cell.X <= 0 || g.Cell.Y <= 0 {
 		return Grid{}, 0, fmt.Errorf("explorer reported icon size %d and grid cell %dx%d", g.Icon, g.Cell.X, g.Cell.Y)
 	}
 	return g, dpi, nil
 }
 
-// listDpi returns the dpi of explorer's icon list and fails with ErrScaling while it differs from the primary monitor, because after a change of the scaling without signing out explorer reports the old dpi and cell for hours but already draws the new grid.
+// listDpi returns the dpi of the icon list, ErrScaling when it is outdated.
 func listDpi() (uint32, error) {
 	list := ListView()
 	if list == 0 {
@@ -132,7 +142,7 @@ func listDpi() (uint32, error) {
 	return primary, nil
 }
 
-// icons reads the point explorer reports for every icon; explorer gives them relative to its icon list, so the list's top left is added.
+// icons reads the point explorer reports for every icon, in screen pixels.
 func icons(fv *com.Object) ([]win.Point, error) {
 	list, err := win.GetWindowRect(ListView())
 	if err != nil {
@@ -178,8 +188,9 @@ func position(fv *com.Object, id unsafe.Pointer) (win.Point, error) {
 	return p, com.Check("GetItemPosition", hr)
 }
 
-// imageCenter turns the point explorer reports for an icon into the center of its image, which is k pixels wide: the point is the top left of the image with auto arrange off and the top left of the cell with it on.
-// Note: large icons from 150 % on are drawn around a center up to 12 px away from this one, because explorer reports them like a cropped image.
+// imageCenter turns the reported point into the center of a k pixels wide image.
+// The point is the top left of the image, with auto arrange that of the cell.
+// Note: from 150 % on it is up to 12 px off for large icons.
 func imageCenter(p win.Point, arrange bool, cellW, k int32) win.Point {
 	if arrange {
 		return win.Point{X: p.X + (cellW-1)/2, Y: p.Y + imageBelowCell + k/2}

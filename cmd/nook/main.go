@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"nook/internal/app"
+	"nook/internal/autostart"
 	"nook/internal/com"
 	"nook/internal/msgwin"
 	"nook/internal/popup"
@@ -24,11 +25,11 @@ import (
 )
 
 func init() {
-	// windows belong to the thread that created them, so main stays on one os thread.
+	// windows belong to the thread that made them, so main stays on one.
 	runtime.LockOSThread()
 }
 
-// hostClass is the class of the hidden window; nook.exe --uninstall finds a running nook by it.
+// hostClass is the hidden window, --uninstall finds a running nook by it.
 const hostClass = "Nook.Host"
 
 func main() {
@@ -55,18 +56,21 @@ func run() int {
 		return 0
 	}
 	log.Printf("started %s (pid %d)", app.Version, os.Getpid())
-	// icons come from shell objects, which need com on this thread.
-	if err := com.Init(); err != nil {
+	if windows.GetCurrentProcessToken().IsElevated() {
+		log.Print("running as administrator, windows blocks drops from explorer")
+	}
+	// shell objects and drops on tiles need com on this thread.
+	if err := com.InitOle(); err != nil {
 		log.Printf("com: %v", err)
 		return 1
 	}
-	defer com.Uninit()
+	defer com.UninitOle()
 	stacks, err := stack.All()
 	if err != nil {
 		log.Printf("stacks: %v", err)
 	}
 
-	// t stays nil while the window is created, because windows already sends messages during CreateWindowEx.
+	// nil while CreateWindowEx runs, which already sends messages.
 	var t *tray.Tray
 	var tiles *tile.Manager
 	var pop *popup.Popup
@@ -78,9 +82,9 @@ func run() int {
 		if pop.Handle(msg, wParam, lParam) {
 			return true
 		}
-		// the tiles only watch these messages, so the tray still gets every one of them.
+		// the tiles only watch, so the tray still gets every message.
 		tiles.Handle(msg, wParam, lParam)
-		// wm_close comes from nook.exe --uninstall and quits the same way as the tray menu.
+		// wm_close comes from nook.exe --uninstall.
 		if msg == win.WmClose {
 			quit()
 			return true
@@ -101,7 +105,11 @@ func run() int {
 			log.Printf("close window: %v", err)
 		}
 	}
-	if t, err = tray.New(w.HWnd, w.Instance, "Nook "+app.Version, quit); err != nil {
+	if err := autostart.Repair(); err != nil {
+		log.Printf("autostart: %v", err)
+	}
+	do := tray.Actions{NewStack: func() { tiles.NewStack() }, Autostart: autostart.On, ToggleAutostart: toggleAutostart, Quit: quit}
+	if t, err = tray.New(w.HWnd, w.Instance, "Nook "+app.Version, do); err != nil {
 		log.Printf("tray: %v", err)
 		return 1
 	}
@@ -110,8 +118,7 @@ func run() int {
 		return 1
 	}
 	// without tiles nook keeps running, so it can still be quit from the tray.
-	// popup icons load when the mouse comes onto a tile, so stacks that are never opened cost no memory.
-	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify, func(a *tile.Tile) { pop.Open(a) }, func(a *tile.Tile) { pop.Preload(a) }, func() { pop.Close() }, func(s *stack.Stack) { pop.Forget(s) }, func(a *tile.Tile) { pop.Checked(a) }); err != nil {
+	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify, tileEvents{&pop, t.Notify}); err != nil {
 		log.Printf("tiles: %v", err)
 	} else {
 		factory, write := tiles.Graphics()
@@ -128,21 +135,41 @@ func run() int {
 	return code
 }
 
-// runUninstall writes no log, because debug.log is one of the files it deletes.
+// tileEvents hands the events of the tiles to the popup, created after them.
+type tileEvents struct {
+	pop    **popup.Popup
+	notify func(text string)
+}
+
+func (e tileEvents) Open(t *tile.Tile) { (*e.pop).Open(t) }
+
+// Hovered loads the icons, so stacks that are never opened cost no memory.
+func (e tileEvents) Hovered(t *tile.Tile) { (*e.pop).Preload(t) }
+
+func (e tileEvents) Close() { (*e.pop).Close() }
+
+func (e tileEvents) Checked(t *tile.Tile) { (*e.pop).Checked(t) }
+
+func (e tileEvents) Filled() { startAutostart(e.notify) }
+
+func (e tileEvents) Dissolved(s *stack.Stack) { (*e.pop).Forget(s) }
+
+// runUninstall writes no log, it deletes debug.log.
 func runUninstall() int {
 	log.SetOutput(io.Discard)
 	if err := app.CloseRunning(hostClass, 5*time.Second); err != nil {
-		return fail(err)
+		return notRemoved()
 	}
 	// holding the mutex keeps a new nook from starting while shortcuts move.
 	only, err := app.Acquire()
-	if err != nil {
-		return fail(err)
+	if err != nil || !only {
+		return notRemoved()
 	}
-	if !only {
-		return fail(errors.New("nook is still running"))
-	}
+	startErr := autostart.Disable()
 	renames, err := uninstall.Run()
+	if startErr != nil {
+		err = errors.Join(err, uninstall.ErrAutostart)
+	}
 	if err != nil {
 		message(uninstall.Report(renames, err), windows.MB_ICONERROR)
 		return 1
@@ -151,8 +178,9 @@ func runUninstall() int {
 	return 0
 }
 
-func fail(err error) int {
-	message(uninstall.Report(nil, err), windows.MB_ICONERROR)
+// notRemoved is for a running nook that does not quit, nothing was changed.
+func notRemoved() int {
+	message("Nook is still running, so nothing was removed. Quit it in the tray menu and try again.", windows.MB_ICONERROR)
 	return 1
 }
 

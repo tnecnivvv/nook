@@ -3,6 +3,46 @@
 Notable changes to Nook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.6.0 - 2026-12-23
+
+### Added
+
+- Drag one shortcut onto another on the desktop to make a stack. It takes the place of the shortcut below. Dragging several at once works too.
+- "New stack" in the tray menu puts an empty stack into the first free spot from the top right of the main screen.
+- An empty stack opens now, so you can give it a name.
+- Drag one or more shortcuts from the desktop onto a stack to add them at the end. The stack grows and gets brighter while you hold them over it. Other files show the forbidden sign.
+- Shortcuts from the public desktop can go into a stack too. Windows asks for admin rights first. If you decline, the shortcut stays where it is. Out of the stack it goes to your own desktop, so other users of the PC don't see it anymore.
+- Nook starts with Windows once you put the first shortcut into a stack, and tells you so. "Start with Windows" in the tray menu turns it off and on. The switch also shows when it was turned off in Task Manager.
+- `--uninstall` removes the start with Windows too.
+
+### Changed
+
+- The warning sign of a dead shortcut is orange and sits in the middle of its icon.
+- The tooltip opens right over the name. It shows the full name and, for a dead shortcut, what is wrong below it.
+
+### Fixed
+
+- On small screens with high scaling a stack with four rows reached below the screen. The popup shows fewer rows there and scrolls.
+- When `--uninstall` can't move a shortcut back, the message names the shortcut instead of an internal error.
+
+### Internal
+
+- `tile`: `New` takes an `Events` interface instead of five callbacks. `NewStack` makes a tile while Nook runs and saves its position right away, so new stacks don't swap places.
+- `glassmenu`: an item can have a line above it.
+- `popup`: `fit` cuts the shown rows to the height of the work area. A stack without entries has no picture of its rows, and the arrow keys do nothing there. The tooltip lays out name and reason as two texts, so the reason gets its own color.
+- `drop`: new package, takes files that Explorer drags onto a window. It answers every drop with "nothing done", so Explorer never moves or deletes a file itself. The main thread starts OLE instead of plain COM for it.
+- `stack`: `AddAll` replaces `Add` and goes on when one shortcut can't be moved. Both checks and moves are in `add.go` now.
+- `tile`: `swell.go` has the growing and `drop.go` moves the shortcuts after Explorer is done with the drop.
+- `tile`: `follow.go` follows a drag over the desktop icons every 15 ms and `overlay.go` puts a glass window over the icon under the mouse, which takes the drop. Both exist only while something is dragged. `gone.go` keeps a new tile in its cell while Explorer still shows the moved icon.
+- `desktop`: `Read` returns the path of every icon too.
+- `stack`: `Fill` moves several shortcuts into a new stack and puts them back when less than two could be moved.
+- `autostart`: new package for the entry under `HKCU\...\Run`. At start Nook corrects the path only when the old file is gone, so a second copy doesn't take over.
+- `settings`: new package for `settings.json` in the data folder. So far it only remembers that the start with Windows was decided.
+- `app`: `WriteFile` has the safe write through a temp file, `stack` and `settings` share it.
+- `glassmenu`: an item can have a switch. A click changes it and the menu stays open. `theme` reads the accent color for it.
+- `win`: `MoveInto` moves files through `IFileOperation`, which shows the admin question of Windows. It shares its code with `Recycle`.
+- `stack`: `Fetch` moves the shortcuts of the public desktop before `AddAll` and `Fill` add them. It only touches files, so `tile/fetch.go` runs it on another thread and Nook keeps running while the question is open.
+
 ## 0.5.1 - 2026-12-21
 
 ### Changed

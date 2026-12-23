@@ -7,10 +7,16 @@ import (
 	"nook/internal/win"
 )
 
-// TestEveryGrid checks every number of entries up to 400.
+// TestEveryGrid checks up to 400 entries on a big and a small screen.
 func TestEveryGrid(t *testing.T) {
+	for _, h := range []float32{1032, 464} {
+		everyGrid(t, h)
+	}
+}
+
+func everyGrid(t *testing.T, h float32) {
 	for n := 1; n <= 400; n++ {
-		g := newGrid(n)
+		g := newGrid(n).fit(h)
 		content := g.content()
 		seen := map[int]bool{}
 		scroll := float32(0)
@@ -54,9 +60,9 @@ func TestPlaceAnywhere(t *testing.T) {
 		size := px(48, dpi)
 		tile := win.Rect{Left: work.Left + r.Int32N(work.Right-work.Left-size), Top: work.Top + r.Int32N(work.Bottom-work.Top-size)}
 		tile.Right, tile.Bottom = tile.Left+size, tile.Top+size
-		pw, ph := newGrid(1 + r.IntN(40)).size()
+		pw, ph := newGrid(1 + r.IntN(40)).fit(float32(work.Bottom-work.Top) * 96 / float32(dpi)).size()
 		w, h := px(pw, dpi), px(ph, dpi)
-		if w > work.Right-work.Left || h > work.Bottom-work.Top {
+		if w > work.Right-work.Left {
 			continue
 		}
 		x, y, _ := place(tile, work, w, h, px(tileGap, dpi))

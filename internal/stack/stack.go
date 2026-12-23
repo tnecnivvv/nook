@@ -1,4 +1,4 @@
-// Package stack keeps nook's stacks on disk: one folder per stack with the moved shortcuts and a stack.json.
+// Package stack keeps nook's stacks on disk, one folder per stack.
 package stack
 
 import (
@@ -18,30 +18,21 @@ type Item struct {
 	Origin string `json:"origin"`
 }
 
-// Pos is where a stack's tile sits: a monitor name such as \\.\DISPLAY1 and the tile's top left corner in dip, counted from the top left of that monitor's work area.
+// Pos is the top left of a tile in dip, counted from the work area of a monitor.
 type Pos struct {
 	Monitor string `json:"monitor"`
 	X       int    `json:"x"`
 	Y       int    `json:"y"`
 }
 
-// Stack is one stack: its id, an optional name, its tile position if it was ever moved and its shortcuts in popup order.
+// Stack is one stack with its shortcuts in popup order.
 type Stack struct {
 	ID    string
-	Name  string
-	Pos   *Pos
+	Name  string // can be empty
+	Pos   *Pos   // nil until the tile has a position
 	Items []Item
 	dir   string
 }
-
-var (
-	// ErrNotShortcut is returned for anything other than a .lnk or .url file.
-	ErrNotShortcut = errors.New("only .lnk and .url files can go into a stack")
-	// ErrPublicDesktop is returned for shortcuts on the desktop all users share.
-	ErrPublicDesktop = errors.New("shortcuts from the public desktop can't go into a stack yet")
-	// ErrNotDesktop is returned for files that are not on the user's desktop.
-	ErrNotDesktop = errors.New("only shortcuts from the desktop can go into a stack")
-)
 
 // Create makes an empty stack with a new random id.
 func Create(name string) (*Stack, error) {
@@ -55,7 +46,7 @@ func Create(name string) (*Stack, error) {
 	for range 5 {
 		id := newID()
 		dir := filepath.Join(root, id)
-		// mkdir fails on an existing folder, so a taken id is caught without a separate check.
+		// mkdir fails on a taken id.
 		if err := os.Mkdir(dir, 0o755); errors.Is(err, fs.ErrExist) {
 			continue
 		} else if err != nil {
@@ -72,7 +63,7 @@ func Create(name string) (*Stack, error) {
 
 // newID returns 8 random hex characters.
 func newID() string {
-	// ids only have to differ, and crypto/rand would reserve 32 MB of memory for every nook process.
+	// crypto/rand would reserve 32 mb of memory.
 	return fmt.Sprintf("%08x", rand.Uint32())
 }
 
@@ -100,7 +91,7 @@ func Load(id string) (*Stack, error) {
 	return s, s.Reconcile()
 }
 
-// All loads every stack; a stack that fails to load is left out and reported in the error.
+// All loads every stack; one that fails is left out and named in the error.
 func All() ([]*Stack, error) {
 	root, err := Root()
 	if err != nil {
@@ -119,7 +110,7 @@ func All() ([]*Stack, error) {
 		if !e.IsDir() {
 			continue
 		}
-		// a stack without its items folder holds no shortcuts, it is left over when nook was ended in the middle of dissolving.
+		// without an items folder it is left over from a cut off dissolve.
 		if left := (&Stack{dir: filepath.Join(root, e.Name())}); !exists(filepath.Join(left.dir, itemsDir)) {
 			if err := left.remove(); err != nil {
 				errs = append(errs, fmt.Errorf("stack %s: %w", e.Name(), err))
@@ -136,7 +127,7 @@ func All() ([]*Stack, error) {
 	return stacks, errors.Join(errs...)
 }
 
-// Reconcile matches the entries to the items folder and saves only if something changed.
+// Reconcile matches the entries to the items folder and saves changes.
 func (s *Stack) Reconcile() error {
 	entries, err := os.ReadDir(filepath.Join(s.dir, itemsDir))
 	if err != nil {
@@ -160,42 +151,12 @@ func (s *Stack) Reconcile() error {
 	return s.save()
 }
 
-// Add moves a shortcut from the user's desktop into the stack and returns the name it got there.
-func (s *Stack) Add(path string) (string, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return "", err
-	}
-	if !info.Mode().IsRegular() || !isShortcut(path) {
-		return "", ErrNotShortcut
-	}
-	dir := filepath.Dir(path)
-	if pub, err := publicDesktop(); err == nil && sameDir(dir, pub) {
-		return "", ErrPublicDesktop
-	}
-	desk, err := userDesktop()
-	if err != nil {
-		return "", err
-	}
-	if !sameDir(dir, desk) {
-		return "", ErrNotDesktop
-	}
-	items := filepath.Join(s.dir, itemsDir)
-	name := freeName(filepath.Base(path), func(n string) bool { return exists(filepath.Join(items, n)) })
-	// the file moves first; if nook stops before the save, reconcile picks the file up on the next start.
-	if err := move(path, filepath.Join(items, name)); err != nil {
-		return "", err
-	}
-	s.Items = append(s.Items, Item{File: name, Origin: dir})
-	return name, s.save()
-}
-
 // ItemPath returns the full path of the i-th shortcut in the stack's items folder.
 func (s *Stack) ItemPath(i int) string {
 	return filepath.Join(s.dir, itemsDir, s.Items[i].File)
 }
 
-// SetName stores a new name without the spaces around it and keeps the old one when saving fails; an empty name is allowed.
+// SetName stores a new name, empty is allowed; the old one stays on an error.
 func (s *Stack) SetName(name string) error {
 	old := s.Name
 	s.Name = strings.TrimSpace(name)

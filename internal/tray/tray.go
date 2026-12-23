@@ -10,15 +10,25 @@ import (
 )
 
 const (
-	// iconID tells windows which of our tray icons a message is about; nook has one.
+	// iconID tells windows which tray icon a message is about; nook has one.
 	iconID = 1
-	// callbackMsg is the message windows sends the hidden window for clicks on the icon.
+	// callbackMsg is what windows sends the hidden window for clicks on the icon.
 	callbackMsg = win.WmApp + 1
 	// iconResource is the icon group name from winres.json.
 	iconResource = "APP"
-	// powerGlyph is the power symbol in segoe fluent icons.
+	// symbols in segoe fluent icons.
+	addGlyph   = "\uE710"
+	startGlyph = "\uE770"
 	powerGlyph = "\uE7E8"
 )
+
+// Actions are what the menu of the icon does.
+type Actions struct {
+	NewStack        func()
+	Autostart       func() bool // reports whether windows starts nook
+	ToggleAutostart func()
+	Quit            func()
+}
 
 // Tray is the icon in the notification area.
 type Tray struct {
@@ -31,12 +41,15 @@ type Tray struct {
 }
 
 // New prepares the tray icon for the hidden window; Add shows it.
-func New(hwnd, instance uintptr, tip string, onQuit func()) (*Tray, error) {
+func New(hwnd, instance uintptr, tip string, do Actions) (*Tray, error) {
 	msg, err := win.RegisterWindowMessage("TaskbarCreated")
 	if err != nil {
 		return nil, err
 	}
-	menu := glassmenu.New(instance, tip, glassmenu.Item{Glyph: powerGlyph, Text: "Quit", Run: onQuit})
+	menu := glassmenu.New(instance, tip,
+		glassmenu.Item{Glyph: addGlyph, Text: "New stack", Run: do.NewStack},
+		glassmenu.Item{Glyph: startGlyph, Text: "Start with Windows", Run: do.ToggleAutostart, On: do.Autostart},
+		glassmenu.Item{Glyph: powerGlyph, Text: "Quit", Line: true, Run: do.Quit})
 	return &Tray{hwnd: hwnd, instance: instance, tip: tip, taskbarCreated: msg, menu: menu}, nil
 }
 
@@ -65,7 +78,7 @@ func (t *Tray) Remove() {
 	}
 }
 
-// Handle processes the messages that concern the tray and reports whether it did.
+// Handle processes messages about the tray and reports whether it did.
 func (t *Tray) Handle(msg uint32, wParam, lParam uintptr) bool {
 	switch msg {
 	case callbackMsg:

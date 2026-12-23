@@ -8,14 +8,14 @@ import (
 	"nook/internal/win"
 )
 
-// the slide into a grid cell: timer id on the tile window, frame time and length, like the tray menu.
+// the slide into a grid cell; the timer belongs to the tile window.
 const (
 	slideTimer    = 1
 	slideFrameMs  = 10
 	slideDuration = 150 * time.Millisecond
 )
 
-// slide moves the tile to its top left at to in 150 ms, or right away when windows animations are off or the timer fails.
+// slide moves the tile to its top left at to, at once without animations.
 func (t *Tile) slide(to win.Point) {
 	t.endSlide()
 	from := win.Point{X: t.x, Y: t.y}
@@ -30,7 +30,7 @@ func (t *Tile) slide(to win.Point) {
 	}
 }
 
-// step moves the tile along its slide by the real time passed, so missed ticks do not stretch it.
+// step moves the tile along its slide by the real time passed.
 func (t *Tile) step() {
 	if !t.sliding {
 		return
@@ -44,7 +44,7 @@ func (t *Tile) step() {
 	t.move(at.X, at.Y)
 }
 
-// endSlide stops a running slide and puts the tile at its end; it does nothing when no slide runs.
+// endSlide stops a running slide and puts the tile at its end.
 func (t *Tile) endSlide() {
 	if !t.sliding {
 		return
@@ -54,7 +54,7 @@ func (t *Tile) endSlide() {
 	t.move(t.slideTo.X, t.slideTo.Y)
 }
 
-// home returns the top left the tile rests at: the end of a running slide, otherwise where it is.
+// home returns the top left the tile rests at, the end of a running slide.
 func (t *Tile) home() win.Point {
 	if t.sliding {
 		return t.slideTo
@@ -62,11 +62,14 @@ func (t *Tile) home() win.Point {
 	return win.Point{X: t.x, Y: t.y}
 }
 
-// slidePoint returns the top left at progress p from 0 to 1 between from and to, eased out like the tray menu.
+// slidePoint returns the top left at progress p from 0 to 1.
 func slidePoint(from, to win.Point, p float64) win.Point {
-	e := 1 - (1-p)*(1-p)*(1-p)
-	return win.Point{
-		X: from.X + int32(math.Round(float64(to.X-from.X)*e)),
-		Y: from.Y + int32(math.Round(float64(to.Y-from.Y)*e)),
-	}
+	return win.Point{X: ease(from.X, to.X, p), Y: ease(from.Y, to.Y, p)}
 }
+
+// ease returns the value between from and to at progress p, slower at the end.
+func ease(from, to int32, p float64) int32 {
+	return from + int32(math.Round(float64(to-from)*easeShare(p)))
+}
+
+func easeShare(p float64) float64 { return 1 - (1-p)*(1-p)*(1-p) }

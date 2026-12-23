@@ -26,11 +26,11 @@ type Anchor interface {
 	Lift(on bool) // keeps the tile above the veil while the popup is open
 	Renamed()     // draws the tile's label again
 	Refresh()     // loads the tile's mini icons again
-	// Remove puts entry i back where it came from and dissolves the stack once less than two are left; taken runs when the shortcut left the stack, before nook asks explorer for anything.
+	// Remove puts entry i back; taken runs before explorer is asked.
 	Remove(i int, taken func())
 	Delete(i int, taken func()) // like Remove, but entry i goes to the recycle bin
 	State(i int) target.State   // what the last check said about entry i
-	Check()                     // checks all entries in the background; the popup gets new states through Checked
+	Check()                     // checks all entries, new states come through Checked
 }
 
 type state int
@@ -42,7 +42,7 @@ const (
 	closing
 )
 
-// Popup is the panel of one open stack with its veil; there is one per process, and while closed it holds no window and no graphics.
+// Popup is the panel of one open stack; while closed it holds no window.
 type Popup struct {
 	host, instance uintptr
 	factory        *d2d.Factory
@@ -75,10 +75,10 @@ type Popup struct {
 	scroll    float32 // content offset in dip
 	names     []string
 	lines     []int          // label lines every entry shows of its name
-	cut       []bool         // names that do not fit in their labels, so they get a tooltip
+	cut       []bool         // names that do not fit, so they get a tooltip
 	states    []target.State // what is known about the target of every entry
 	iconSize  int            // icon size in pixels
-	seq       int            // counts the openings, so a late start result finds out whether its popup is still open
+	seq       int            // counts the openings, to tell late start results apart
 
 	hover, pressed int  // entry under the mouse and entry the left button went down on, or -1
 	focus          int  // entry with the keyboard focus
@@ -88,7 +88,7 @@ type Popup struct {
 	asking         bool // a question about an entry has the focus
 	hint           int  // entry that says it could not be opened, or -1
 	launching      bool // a start runs
-	lost           bool // the panel lost the focus while a start ran and has not got it back
+	lost           bool // a start took the focus and the panel has not got it back
 
 	mouse    uintptr // last mouse position in the panel, packed like lParam
 	barOn    bool    // the scroll bar shows
@@ -111,7 +111,7 @@ type graphics struct {
 	panel *d2d.Target
 	plate *d2d.Gradient
 	icons []*d2d.Bitmap
-	sheet *sheet // nil when it could not be made, then every frame draws the entries themselves
+	sheet *sheet // nil when every frame draws the entries themselves
 }
 
 // fonts of the panel and the tooltip.
@@ -119,12 +119,12 @@ var (
 	titleFormat = d2d.Format{Family: "Segoe UI Variable Display", Size: 20, Weight: d2d.Semibold, Center: true, Middle: true, Ellipsis: true}
 	labelFormat = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Wrap: true, Ellipsis: true}
 	hintFormat  = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Middle: true, Ellipsis: true}
-	tipFormat   = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Wrap: true}
-	badgeFormat = d2d.Format{Family: "Segoe Fluent Icons", Size: 12, Weight: d2d.Regular, Center: true, Middle: true}
+	tipFormat   = d2d.Format{Family: "Segoe UI Variable Text", Size: 12, Weight: d2d.Regular, Center: true, Wrap: true}
+	badgeFormat = d2d.Format{Family: "Segoe UI Variable Text", Size: 17, Weight: d2d.Semibold, Center: true, Middle: true}
 	editFormat  = d2d.Format{Family: "Segoe UI Variable Display", Size: 20, Weight: d2d.Semibold, Middle: true}
 )
 
-// New prepares the popup with the factories and the dialog it shares with the tiles; host is the hidden window that gets the popup's messages.
+// New prepares the popup; host is the hidden window that gets its messages.
 func New(host, instance uintptr, factory *d2d.Factory, write *d2d.WriteFactory, dlg *dialog.Dialog) (*Popup, error) {
 	if factory == nil || write == nil {
 		return nil, errors.New("no graphics to draw the popup with")
@@ -157,7 +157,7 @@ func (p *Popup) releaseFormats() {
 	}
 }
 
-// Preload loads the popup icons of a tile's stack in the background, at the size for the tile's monitor; it does nothing on a nil popup.
+// Preload loads the icons of a stack in the background; nil does nothing.
 func (p *Popup) Preload(a Anchor) {
 	if p == nil {
 		return
@@ -165,7 +165,7 @@ func (p *Popup) Preload(a Anchor) {
 	p.icons.want(a.Stack(), int(px(iconSize, a.DPI())))
 }
 
-// Forget drops the kept icons of a stack that was dissolved; it does nothing on a nil popup.
+// Forget drops the icons of a dissolved stack; a nil popup does nothing.
 func (p *Popup) Forget(s *stack.Stack) {
 	if p == nil {
 		return
@@ -173,7 +173,7 @@ func (p *Popup) Forget(s *stack.Stack) {
 	p.icons.forget(s.ID)
 }
 
-// Checked takes over new states of the open stack's entries from its tile; it does nothing on a nil popup or for another tile.
+// Checked takes over new states of the open stack; a nil popup does nothing.
 func (p *Popup) Checked(a Anchor) {
 	// with an entry less the popup zooms out and no longer matches the stack.
 	if p == nil || p.gfx == nil || p.a != a || len(p.states) != len(a.Stack().Items) {
@@ -195,7 +195,7 @@ func (p *Popup) Checked(a Anchor) {
 	win.InvalidateRect(p.panel)
 }
 
-// Open opens the popup of a tile, or closes it when it is open; a stack without shortcuts opens nothing, and it does nothing on a nil popup.
+// Open opens the popup of a tile or closes an open one; nil does nothing.
 func (p *Popup) Open(a Anchor) {
 	if p == nil {
 		return
@@ -213,7 +213,7 @@ func (p *Popup) Open(a Anchor) {
 	}
 }
 
-// Close closes the popup, zooming out when windows animations are on, and keeps a title that is being renamed; it does nothing on a nil or closed popup.
+// Close closes the popup and keeps a new title; nil does nothing.
 func (p *Popup) Close() {
 	if p == nil || p.st == closed || p.st == closing {
 		return
@@ -228,7 +228,7 @@ func (p *Popup) Close() {
 	p.start(closing)
 }
 
-// Destroy closes the popup at once and frees its fonts; it does nothing on a nil popup.
+// Destroy closes the popup at once and frees its fonts; nil does nothing.
 func (p *Popup) Destroy() {
 	if p == nil {
 		return
@@ -240,7 +240,8 @@ func (p *Popup) Destroy() {
 	}
 }
 
-// Handle reacts to the hidden window's messages: loaded icons, start results, and explorer restarts and display, work area or theme changes, which close the popup at once; it reports whether the message was the popup's own and does nothing on a nil popup.
+// Handle reacts to the hidden window and reports whether a message was its own.
+// Explorer restarts, display and theme changes close the popup at once.
 func (p *Popup) Handle(msg uint32, wParam, lParam uintptr) bool {
 	if p == nil {
 		return false
@@ -271,9 +272,6 @@ func (p *Popup) open(a Anchor) error {
 	if !slices.Equal(before, s.Items) {
 		a.Refresh()
 	}
-	if len(s.Items) == 0 {
-		return nil
-	}
 	tile := a.Rect()
 	mon := win.MonitorFromPoint(win.Point{X: (tile.Left + tile.Right) / 2, Y: (tile.Top + tile.Bottom) / 2}, win.MonitorDefaultToNearest)
 	var mi win.MonitorInfo
@@ -291,7 +289,7 @@ func (p *Popup) open(a Anchor) error {
 		p.names[i] = strings.TrimSuffix(it.File, filepath.Ext(it.File))
 		p.states[i] = a.State(i)
 	}
-	p.g = newGrid(len(s.Items))
+	p.g = newGrid(len(s.Items)).fit(float32(p.work.Bottom-p.work.Top) * 96 / float32(dpi))
 	p.g.lines = p.lastLines()
 	p.measureCut()
 	p.w, p.h = p.g.size()
@@ -327,7 +325,7 @@ func (p *Popup) open(a Anchor) error {
 	return nil
 }
 
-// lastLines returns how many lines the longest name takes that can be in the last shown row, 1 or 2, so the panel ends right below it.
+// lastLines returns how many label lines the last shown row needs, 1 or 2.
 func (p *Popup) lastLines() int {
 	for _, name := range p.names[p.g.bottom():] {
 		lines, _, err := p.measureName(name)
@@ -342,7 +340,7 @@ func (p *Popup) lastLines() int {
 	return 1
 }
 
-// measureName returns how many label lines a name takes with room for all of them, and whether its label is cut: by a third line or by a word too wide for a line.
+// measureName returns the label lines of a name and whether its label is cut.
 func (p *Popup) measureName(name string) (lines int, cut bool, err error) {
 	l, err := p.write.NewTextLayout(name, p.labelFormat, labelW, 1000)
 	if err != nil {
@@ -376,7 +374,7 @@ func (p *Popup) newGraphics(pw, ph int32) error {
 	return nil
 }
 
-// destroy closes the popup at once: keeps a title that is being renamed, frees the graphics, destroys the windows and puts the tile back.
+// destroy closes the popup at once and keeps a new title.
 func (p *Popup) destroy() {
 	p.finishEdit(true)
 	p.hideTip()
@@ -393,7 +391,7 @@ func (p *Popup) destroy() {
 	}
 	panel := p.panel
 	if panel != 0 {
-		// cleared first, so the messages DestroyWindow sends no longer reach the popup.
+		// cleared first, so the messages of DestroyWindow find no popup.
 		p.panel = 0
 		if err := win.DestroyWindow(panel); err != nil {
 			log.Printf("popup destroy: %v", err)
@@ -404,6 +402,6 @@ func (p *Popup) destroy() {
 	if p.a != nil {
 		p.a.Lift(false)
 	}
-	// the message loop drops the zoom at its next frame, because step finds the popup closed.
+	// the message loop drops the zoom, because step finds it closed.
 	p.a, p.st, p.e = nil, closed, 0
 }

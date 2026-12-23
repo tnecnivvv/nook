@@ -177,17 +177,18 @@ const (
 
 	SpiSetWorkArea = 0x002F
 
-	EventSystemForeground  = 0x0003
-	EventSystemCaptureEnd  = 0x0009
-	EventObjectCreate      = 0x8000
-	EventObjectDestroy     = 0x8001
-	EventObjectShow        = 0x8002
-	EventObjectHide        = 0x8003
-	EventObjectReorder     = 0x8004
-	WinEventOutOfContext   = 0x0000
-	WinEventSkipOwnProcess = 0x0002
-	ObjIdWindow            = 0
-	ObjIdClient            = -4
+	EventSystemForeground   = 0x0003
+	EventSystemCaptureStart = 0x0008
+	EventSystemCaptureEnd   = 0x0009
+	EventObjectCreate       = 0x8000
+	EventObjectDestroy      = 0x8001
+	EventObjectShow         = 0x8002
+	EventObjectHide         = 0x8003
+	EventObjectReorder      = 0x8004
+	WinEventOutOfContext    = 0x0000
+	WinEventSkipOwnProcess  = 0x0002
+	ObjIdWindow             = 0
+	ObjIdClient             = -4
 
 	MonitorInfoFPrimary     = 1
 	MonitorDefaultToPrimary = 1
@@ -211,13 +212,16 @@ const (
 	slrNoUpdate = 0x0008
 
 	shcneCreate      = 0x0002
+	shcneDelete      = 0x0004
 	shcnfPath        = 0x0005
 	shcnfFlushNoWait = 0x3000
 
-	fofSilent           = 0x00000004
-	fofNoConfirmation   = 0x00000010
-	fofNoErrorUI        = 0x00000400
-	fofxRecycleOnDelete = 0x00080000
+	fofSilent               = 0x00000004
+	fofRenameOnCollision    = 0x00000008
+	fofNoConfirmation       = 0x00000010
+	fofNoErrorUI            = 0x00000400
+	fofxShowElevationPrompt = 0x00040000
+	fofxRecycleOnDelete     = 0x00080000
 
 	sFalse = 1
 )

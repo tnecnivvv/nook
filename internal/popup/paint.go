@@ -17,7 +17,8 @@ const (
 	hintText   = "Couldn't open"
 	hintLift   = 0.8  // how far the capitals of the hint sit below the middle of their line
 	deadAlpha  = 0.45 // opacity of the icon and the name of a dead entry
-	badgeGlyph = "\uE7BA"
+	badgeText  = "!"
+	badgeLift  = 1 // how far the sign sits below the middle of its line
 )
 
 // palette holds the colors of one theme.
@@ -27,6 +28,7 @@ type palette struct {
 	press, ring, bar            d2d.ColorF
 	field, selection            d2d.ColorF
 	hint, hintText              d2d.ColorF
+	tip, warn                   d2d.ColorF
 }
 
 var (
@@ -43,6 +45,8 @@ var (
 		selection:   d2d.ColorF{A: 0.14},
 		hint:        d2d.ColorF{A: 0.70},
 		hintText:    d2d.ColorF{R: 1, G: 1, B: 1, A: 1},
+		tip:         d2d.ColorF{R: 0.98, G: 0.98, B: 0.98, A: 0.94},
+		warn:        d2d.ColorF{R: 0.66, G: 0.32, B: 0, A: 1},
 	}
 	darkPalette = palette{
 		tint:        d2d.ColorF{},
@@ -57,14 +61,15 @@ var (
 		selection:   d2d.ColorF{R: 1, G: 1, B: 1, A: 0.22},
 		hint:        d2d.ColorF{A: 0.50},
 		hintText:    d2d.ColorF{R: 1, G: 1, B: 1, A: 1},
+		tip:         d2d.ColorF{R: 0.20, G: 0.20, B: 0.21, A: 0.94},
+		warn:        d2d.ColorF{R: 1, G: 0.70, B: 0.25, A: 1},
 	}
 )
 
 // colors of the warning sign on a dead entry, the same in both themes.
 var (
-	badgeFill = d2d.ColorF{R: 0.11, G: 0.11, B: 0.118, A: 0.92}
-	badgeEdge = d2d.ColorF{R: 1, G: 1, B: 1, A: 0.22}
-	badgeSign = d2d.ColorF{R: 1, G: 0.82, B: 0.4, A: 1}
+	badgeFill = d2d.ColorF{R: 0.88, G: 0.48, B: 0, A: 1}
+	badgeSign = d2d.ColorF{R: 1, G: 1, B: 1, A: 1}
 )
 
 func (p *Popup) palette() palette {
@@ -80,7 +85,7 @@ func fade(c d2d.ColorF, a float32) d2d.ColorF {
 	return c
 }
 
-// paintPanel draws the tint, the title, the entries and the scroll bar, zoomed and faded by how far the popup is open.
+// paintPanel draws the panel, zoomed and faded by how far it is open.
 func (p *Popup) paintPanel() {
 	var ps win.PaintStruct
 	win.BeginPaint(p.panel, &ps)
@@ -93,7 +98,7 @@ func (p *Popup) paintPanel() {
 	scroll := whole(p.scroll, p.dpi)
 	from, to := p.g.inView(scroll)
 	if p.glide != nil {
-		// the first entry in sight can still be on its way into the row above.
+		// the first entry in sight can still be on its way up.
 		from = max(from-1, 0)
 	}
 	p.fillSheet(from, to, pal)
@@ -104,6 +109,9 @@ func (p *Popup) paintPanel() {
 	t.Clear(pal.tint)
 	t.SetTransform(v.s, v.x, v.y)
 	err := p.drawTitle(pal, alpha)
+	if p.g.n == 0 {
+		err = errors.Join(err, p.drawEmpty(pal, alpha))
+	}
 	t.PushClip(p.g.clip())
 	s := p.gfx.sheet
 	if s != nil && p.glide == nil {
@@ -143,12 +151,12 @@ func (p *Popup) paintPanel() {
 	}
 }
 
-// live reports whether entry i looks different from its picture: hovered, pressed, focused, with its menu open or with the hint.
+// live reports whether entry i looks different from its picture.
 func (p *Popup) live(i int) bool {
 	return p.hover == i && (p.pressed < 0 || p.pressed == i) || p.keys && p.focus == i || p.marked == i || p.hint == i
 }
 
-// drawTitle draws the stack's name, a dimmed placeholder for a stack without one, or the field while it is renamed.
+// drawTitle draws the name, a dimmed placeholder or the field for renaming.
 func (p *Popup) drawTitle(pal palette, alpha float32) error {
 	if p.ed != nil {
 		p.drawField(pal)
@@ -161,7 +169,7 @@ func (p *Popup) drawTitle(pal palette, alpha float32) error {
 	return p.gfx.panel.DrawText(name, p.titleFormat, p.g.title(), fade(c, alpha))
 }
 
-// drawBar draws the thumb of the scroll bar while it shows, wide while the mouse is over the bar or holds the thumb.
+// drawBar draws the thumb of the scroll bar, wide under the mouse.
 func (p *Popup) drawBar(pal palette, alpha float32) {
 	if !p.barOn {
 		return
@@ -174,7 +182,7 @@ func (p *Popup) drawBar(pal palette, alpha float32) {
 	p.gfx.panel.FillRoundedRect(r, (r.Right-r.Left)/2, fade(pal.bar, alpha))
 }
 
-// drawEntry draws the plate, the icon and the name of entry i into t, a dead one faded with a warning sign; a live one also shows its state: a hovered plate and one with its menu open grow, a pressed one shrinks and darkens, the focus has a ring, and the hint takes the place of the name after a failed start.
+// drawEntry draws entry i into t, with its state when it is live.
 func (p *Popup) drawEntry(t *d2d.Target, i int, v view, scroll float32, pal palette, alpha float32, live bool) error {
 	pl, lb := p.g.plate(i), p.g.label(i)
 	dead, content := p.states[i] != target.Alive, alpha
@@ -211,12 +219,12 @@ func (p *Popup) drawEntry(t *d2d.Target, i int, v view, scroll float32, pal pale
 	if live && p.hint == i {
 		r := snap(p.g.hint(i), scroll, p.dpi)
 		t.FillRoundedRect(r, hintH/2, fade(pal.hint, alpha))
-		// directwrite centers the whole line, which puts the letters below the middle.
+		// directwrite puts the letters below the middle.
 		r.Top, r.Bottom = r.Top-hintLift, r.Bottom-hintLift
 		return errors.Join(err, t.DrawText(hintText, p.hintFormat, r, fade(pal.hintText, alpha)))
 	}
 	if s := p.gfx.sheet; live && s != nil {
-		// drawn again the name could land a pixel higher or lower than in the picture.
+		// drawn again the name could land a pixel higher or lower.
 		s.draw(t, p.g.nameSlot(i), alpha)
 		return err
 	}
@@ -226,9 +234,7 @@ func (p *Popup) drawEntry(t *d2d.Target, i int, v view, scroll float32, pal pale
 // drawBadge draws the warning sign of a dead entry i.
 func (p *Popup) drawBadge(t *d2d.Target, i int, scroll float32, alpha float32) error {
 	r := snap(p.g.badge(i), scroll, p.dpi)
-	radius := (r.Right - r.Left) / 2
-	t.FillRoundedRect(r, radius, fade(badgeFill, alpha))
-	edge := d2d.RectF{Left: r.Left + 0.5, Top: r.Top + 0.5, Right: r.Right - 0.5, Bottom: r.Bottom - 0.5}
-	t.DrawRoundedRect(edge, radius-0.5, 1, fade(badgeEdge, alpha))
-	return t.DrawText(badgeGlyph, p.badgeFormat, r, fade(badgeSign, alpha))
+	t.FillRoundedRect(r, (r.Right-r.Left)/2, fade(badgeFill, alpha))
+	r.Top, r.Bottom = r.Top-badgeLift, r.Bottom-badgeLift
+	return t.DrawText(badgeText, p.badgeFormat, r, fade(badgeSign, alpha))
 }

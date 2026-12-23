@@ -42,13 +42,14 @@ type shellExecuteInfo struct {
 // ErrTargetMissing says that a shortcut points to something that does not exist.
 var ErrTargetMissing = errors.New("the target of the shortcut is missing")
 
-// ShellExecute opens a file with its default action, like a double click in explorer, and waits until the start is handed over; it shows no error dialog, a cancelled admin prompt returns ERROR_CANCELLED and a .lnk without its target ErrTargetMissing.
+// ShellExecute opens a file like a double click, without an error dialog.
+// A cancelled admin prompt returns ERROR_CANCELLED, a dead .lnk ErrTargetMissing.
 func ShellExecute(path string) error {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return err
 	}
-	// ShellExecuteEx searches for twice as long and then returns ERROR_CANCELLED, the same as for a cancelled admin prompt.
+	// ShellExecuteEx would return ERROR_CANCELLED for it too, after a long search.
 	if strings.EqualFold(filepath.Ext(path), ".lnk") && TargetMissing(path) {
 		return ErrTargetMissing
 	}
@@ -69,13 +70,19 @@ func ShellNotifyIcon(message uint32, data *NotifyIconData) error {
 	return nil
 }
 
-// NotifyCreated tells explorer about a new file, which it otherwise shows about a second later; it does not wait for explorer.
-func NotifyCreated(path string) {
+// NotifyCreated tells explorer about a new file and does not wait for it.
+// Without it the file shows up about a second later.
+func NotifyCreated(path string) { notifyFile(shcneCreate, path) }
+
+// NotifyDeleted is NotifyCreated for a file that is gone.
+func NotifyDeleted(path string) { notifyFile(shcneDelete, path) }
+
+func notifyFile(event uintptr, path string) {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return
 	}
-	_, _, _ = procSHChangeNotify.Call(shcneCreate, shcnfPath|shcnfFlushNoWait, uintptr(unsafe.Pointer(p)), 0)
+	_, _, _ = procSHChangeNotify.Call(event, shcnfPath|shcnfFlushNoWait, uintptr(unsafe.Pointer(p)), 0)
 }
 
 // ShellItem returns the interface iid of the shell item for an absolute path.

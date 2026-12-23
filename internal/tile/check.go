@@ -12,7 +12,7 @@ import (
 // wmChecked tells the hidden window that the checker has states ready.
 const wmChecked = win.WmApp + 5
 
-// wmPrograms tells the hidden window that the list of installed programs changed.
+// wmPrograms tells the hidden window that the installed programs changed.
 const wmPrograms = win.WmApp + 6
 
 // checkKey names a shortcut in the stack of a tile.
@@ -21,10 +21,10 @@ type checkKey struct {
 	file string
 }
 
-// states holds what the last check said about the shortcuts of a stack by file name; only dead ones are in it.
+// states holds the dead shortcuts of a stack by file name.
 type states map[string]target.State
 
-// set keeps the state of a shortcut and reports whether it is a new one; a shortcut that left the stack while it was checked is dropped.
+// set keeps a state and reports whether it is new and still in the stack.
 func (s states) set(items []stack.Item, file string, st target.State) bool {
 	if s[file] == st || !slices.ContainsFunc(items, func(it stack.Item) bool { return it.File == file }) {
 		return false
@@ -58,7 +58,7 @@ func (m *Manager) checkAll() {
 	}
 }
 
-// startCheckTimer checks every tile once the list of installed programs stays unchanged for checkSettleMs; every further change starts the wait again.
+// startCheckTimer starts the wait for the end of an install or uninstall again.
 func (m *Manager) startCheckTimer() {
 	if err := win.SetTimer(m.host, checkTimer, checkSettleMs); err != nil {
 		log.Printf("tiles check timer: %v", err)
@@ -68,7 +68,7 @@ func (m *Manager) startCheckTimer() {
 // State returns what the last check said about shortcut i.
 func (t *Tile) State(i int) target.State { return t.states[t.stack.Items[i].File] }
 
-// takeStates keeps the states that arrived and draws every tile again whose shortcuts got new ones; a tile that is gone is left out.
+// takeStates keeps the states that arrived and draws the changed tiles again.
 func (m *Manager) takeStates() {
 	var changed []*Tile
 	for _, r := range m.checker.Take() {
@@ -79,6 +79,6 @@ func (m *Manager) takeStates() {
 	}
 	for _, t := range changed {
 		win.InvalidateRect(t.hwnd)
-		m.checked(t)
+		m.events.Checked(t)
 	}
 }

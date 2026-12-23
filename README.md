@@ -22,8 +22,8 @@ Click it and a popup opens with the big icons.
 <br>
 
 > [!NOTE]
-> Nook is early work. Tiles show up on the desktop and open into a popup, but you can't create a stack from the desktop yet.
-> The list below is what 1.0 will do.
+> Nook is early work. You can make stacks and use them, but there is no installer and no settings page yet.
+> Dragging shortcuts out of a stack and changing their order come next.
 
 ## Why
 
@@ -31,12 +31,29 @@ Shortcuts pile up on the desktop. A folder hides them behind a window, and the S
 more click away. On an iPhone you drop apps into a folder and the folder stays on the home screen.
 Nook does that on the Windows desktop.
 
+## How to use it
+
+Start the exe. Nook has no window of its own, only an icon in the tray.
+
+- **Make a stack:** drag one shortcut onto another on the desktop. Or click the tray icon and pick "New stack" for an empty one.
+- **Add shortcuts:** drag one or more from the desktop onto the tile. Only `.lnk` and `.url` files work.
+- **Open it:** click the tile, then click an icon to start it. The arrow keys and Enter work too, Esc closes the popup.
+- **Rename it:** click the title in the popup or press F2.
+- **Take a shortcut out:** right-click it in the popup and pick "Remove from stack". When only one is left, the stack dissolves.
+- **Dissolve a stack:** right-click the tile and pick "Dissolve stack". The shortcuts go back to the desktop.
+
+Nook starts with Windows once you put the first shortcut into a stack. "Start with Windows" in the
+tray menu turns that off.
+
+Shortcuts of programs installed for all users are on the public desktop, so Windows asks for admin
+rights before they move. When they come back out, they go to your own desktop.
+
 ## Planned for 1.0
 
 - A stack holds `.lnk` and `.url` shortcuts and sits on the desktop behind all windows, in the same grid as your icons.
 - Each stack is a small glass tile with mini icons, in Acrylic or Mica, with round corners like the rest of Windows 11.
 - Clicking a tile opens a glass popup with large icons. Clicking an icon starts it.
-- To make a stack, right-click the empty desktop, pick "New stack" and drag shortcuts onto it.
+- To make a stack, drag one shortcut onto another, or right-click the empty desktop and pick "New stack".
 - Dissolving a stack puts its shortcuts back on the desktop. Uninstalling does that for every stack.
 - Nothing runs inside explorer, there's no service, and registry entries only go under your own user (HKCU).
 - One exe written in Go with plain Win32 and DWM, no runtime or web view. Low RAM and CPU while idle.
@@ -50,7 +67,8 @@ Nook does that on the Windows desktop.
 - [x] Tile window on the desktop
 - [x] Popup with large icons
 - [x] Removing shortcuts, dissolving stacks, finding dead shortcuts
-- [ ] Creating stacks and drag and drop
+- [x] Creating stacks by drag and drop, start with Windows
+- [ ] Dragging shortcuts out and changing their order
 - [ ] Settings and installer
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
@@ -62,7 +80,7 @@ Nook moves real shortcuts on a real desktop, so it sticks to four rules:
 1. Undo came first. Dissolving a stack and uninstalling worked before anything else touched your shortcuts.
 2. Shortcuts are moved into the stack, never copied or changed.
 3. Nook deletes a shortcut only when you pick "Delete" and confirm it, and then it goes to the Recycle Bin.
-4. Settings only go under HKCU and stack data only into your own profile.
+4. The only registry entry is the start with Windows, under HKCU. Everything else is in `%LOCALAPPDATA%\Nook`.
 
 ## Download
 
@@ -74,6 +92,15 @@ download against:
 
 ```powershell
 (Get-FileHash .\nook-<version>-windows-amd64.exe -Algorithm SHA256).Hash
+```
+
+### Removing Nook
+
+Quit Nook in the tray menu, then run the exe once with `--uninstall`. It puts all shortcuts back on
+the desktop and removes the start with Windows and Nook's data. After that you can delete the exe.
+
+```powershell
+.\nook-<version>-windows-amd64.exe --uninstall
 ```
 
 ## Building from source

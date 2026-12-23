@@ -1,7 +1,6 @@
 package win
 
 import (
-	"errors"
 	"runtime"
 	"syscall"
 	"unsafe"
@@ -20,6 +19,8 @@ var (
 // vtable slots of IFileOperation.
 const (
 	fileOpSetFlags   = 5
+	fileOpSetOwner   = 9
+	fileOpMoveItem   = 14
 	fileOpDeleteItem = 18
 	fileOpPerform    = 21
 	fileOpAborted    = 22
@@ -31,13 +32,18 @@ const recycleFlags = fofxRecycleOnDelete | fofNoConfirmation | fofNoErrorUI | fo
 // Recycle moves a file to the recycle bin and waits until it is there; it shows nothing.
 // Note: when the recycle bin is turned off for the drive, windows deletes the file for good, like explorer does.
 func Recycle(path string) error {
+	return onShellThread(func() error { return recycle(path) })
+}
+
+// onShellThread runs f on a new thread with com and waits for it.
+// On the calling thread com would handle window messages in the middle of f.
+func onShellThread(f func() error) error {
 	done := make(chan error, 1)
-	// a thread of its own, because com would handle window messages of the calling thread in the middle of the delete.
 	go func() {
 		runtime.LockOSThread()
 		err := com.Init()
 		if err == nil {
-			err = recycle(path)
+			err = f()
 			com.Uninit()
 		}
 		done <- err
@@ -51,32 +57,50 @@ func recycle(path string) error {
 		return err
 	}
 	defer item.Release()
-	op, err := com.Create(&clsidFileOperation, &iidFileOperation)
+	op, err := newFileOp(recycleFlags)
 	if err != nil {
 		return err
 	}
 	defer op.Release()
-	this := uintptr(unsafe.Pointer(op))
-	hr, _, _ := syscall.SyscallN(op.Vtbl[fileOpSetFlags], this, recycleFlags)
-	if err := com.Check("SetOperationFlags", hr); err != nil {
-		return err
-	}
-	hr, _, _ = syscall.SyscallN(op.Vtbl[fileOpDeleteItem], this, uintptr(unsafe.Pointer(item)), 0)
+	hr, _, _ := syscall.SyscallN(op.Vtbl[fileOpDeleteItem], uintptr(unsafe.Pointer(op)), uintptr(unsafe.Pointer(item)), 0)
 	if err := com.Check("DeleteItem", hr); err != nil {
 		return err
 	}
-	hr, _, _ = syscall.SyscallN(op.Vtbl[fileOpPerform], this)
+	return perform(op)
+}
+
+// newFileOp creates an IFileOperation with flags.
+func newFileOp(flags uintptr) (*com.Object, error) {
+	op, err := com.Create(&clsidFileOperation, &iidFileOperation)
+	if err != nil {
+		return nil, err
+	}
+	hr, _, _ := syscall.SyscallN(op.Vtbl[fileOpSetFlags], uintptr(unsafe.Pointer(op)), flags)
+	if err := com.Check("SetOperationFlags", hr); err != nil {
+		op.Release()
+		return nil, err
+	}
+	return op, nil
+}
+
+// perform runs what is queued in op.
+func perform(op *com.Object) error {
+	this := uintptr(unsafe.Pointer(op))
+	hr, _, _ := syscall.SyscallN(op.Vtbl[fileOpPerform], this)
+	if code := uint32(hr); code == hrCancelled || code == hrUserCancelled {
+		return ErrStopped
+	}
 	if err := com.Check("PerformOperations", hr); err != nil {
 		return err
 	}
-	// PerformOperations reports success even when the file was skipped.
+	// PerformOperations reports success even when a file was skipped.
 	var aborted int32
 	hr, _, _ = syscall.SyscallN(op.Vtbl[fileOpAborted], this, uintptr(unsafe.Pointer(&aborted)))
 	if err := com.Check("GetAnyOperationsAborted", hr); err != nil {
 		return err
 	}
 	if aborted != 0 {
-		return errors.New("windows did not move the file to the recycle bin")
+		return ErrStopped
 	}
 	return nil
 }

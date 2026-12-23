@@ -127,33 +127,3 @@ func TestAllLeavesOutNewerVersion(t *testing.T) {
 	wantFile(t, filepath.Join(root, "0000000a", jsonName), newer)
 	wantFile(t, filepath.Join(root, "0000000a", itemsDir, "Raft.url"), "Raft.url")
 }
-
-func TestAddRefuses(t *testing.T) {
-	pub, err := publicDesktop()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	write(t, filepath.Join(dir, "Raft.url"), "x")
-	write(t, filepath.Join(dir, "notes.txt"), "x")
-	if err := os.Mkdir(filepath.Join(dir, "folder.lnk"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	tests := []struct {
-		name, path string
-		want       error
-	}{
-		{"not a shortcut", filepath.Join(dir, "notes.txt"), ErrNotShortcut},
-		{"folder", filepath.Join(dir, "folder.lnk"), ErrNotShortcut},
-		{"not on the desktop", filepath.Join(dir, "Raft.url"), ErrNotDesktop},
-		{"missing on the public desktop", filepath.Join(pub, "nook test missing.lnk"), os.ErrNotExist},
-	}
-	s := newTestStack(t, dir, "Steam.lnk")
-	for _, tt := range tests {
-		if _, err := s.Add(tt.path); !errors.Is(err, tt.want) {
-			t.Errorf("%s: got %v, want %v", tt.name, err, tt.want)
-		}
-	}
-	wantItems(t, s, "Steam.lnk")
-	wantFile(t, filepath.Join(dir, "Raft.url"), "x")
-}

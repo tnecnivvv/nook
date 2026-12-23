@@ -21,7 +21,7 @@ func TestRun(t *testing.T) {
 	}{
 		{name: "nothing there"},
 		{name: "only the log", files: []string{"debug.log"}},
-		{name: "everything nook writes", files: []string{"debug.log", `broken\0000000a-20261214-120000.json`, `stacks\0000000a\stack.json`, `stacks\0000000a\items\Raft.url`}},
+		{name: "everything nook writes", files: []string{"debug.log", "settings.json", "settings.json.tmp", `broken\0000000a-20261214-120000.json`, `stacks\0000000a\stack.json`, `stacks\0000000a\items\Raft.url`}},
 		{name: "unknown file", files: []string{"debug.log", "notes.txt", `stacks\0000000a\stack.json`, `stacks\0000000a\items\Raft.url`}, keeps: "notes.txt"},
 		{name: "unknown file in a stack", files: []string{`stacks\0000000a\stack.json`, `stacks\0000000a\items\Raft.url`, `stacks\0000000a\items\notes.txt`}, keeps: `stacks\0000000a\items\notes.txt`},
 		{name: "unknown file in broken", files: []string{`broken\notes.txt`}, keeps: `broken\notes.txt`},
@@ -84,7 +84,8 @@ func TestRunWithShortcutLeft(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := Run(); err == nil || errors.Is(err, ErrFilesLeft) {
+	_, err = Run()
+	if _, ok := errors.AsType[*LeftError](err); !ok || errors.Is(err, ErrFilesLeft) {
 		t.Errorf("error = %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(items, "Raft.url")); err != nil {
@@ -102,8 +103,11 @@ func TestReport(t *testing.T) {
 	}{
 		{"all done", nil, nil, "Nook was removed. All shortcuts are back on the desktop."},
 		{"new name", renames, nil, "Nook was removed. All shortcuts are back on the desktop.\n\nThese names were taken, so the shortcuts got new ones:\nRaft.url is now Raft (2).url"},
-		{"files left", nil, fmt.Errorf("%w: denied", ErrFilesLeft), "All shortcuts are back on the desktop, but some files in %LOCALAPPDATA%\\Nook could not be deleted. You can delete that folder yourself.\n\nfiles left in the data folder: denied"},
-		{"shortcut left", nil, errors.New("denied"), "Nook could not be removed completely. Shortcuts that did not move back are still in %LOCALAPPDATA%\\Nook\\stacks.\n\ndenied"},
+		{"files left", nil, fmt.Errorf("%w: denied", ErrFilesLeft), "All shortcuts are back on the desktop, but some files in %LOCALAPPDATA%\\Nook could not be deleted. You can delete that folder yourself."},
+		{"shortcut left", nil, &LeftError{Names: []string{"Raft.url", "Steam.lnk"}, Err: errors.New("denied")}, "Nook could not be removed completely. Shortcuts that did not move back are still in %LOCALAPPDATA%\\Nook\\stacks.\n\nThese shortcuts are still there. A program may be using them:\nRaft.url\nSteam.lnk"},
+		{"stack not readable", nil, &LeftError{Err: errors.New("denied")}, "Nook could not be removed completely. Shortcuts that did not move back are still in %LOCALAPPDATA%\\Nook\\stacks."},
+		{"autostart left", nil, ErrAutostart, "Nook was removed. All shortcuts are back on the desktop.\n\nWindows may still try to start Nook when you sign in. You can turn that off in Task Manager."},
+		{"shortcut and autostart left", nil, errors.Join(&LeftError{Err: errors.New("denied")}, ErrAutostart), "Nook could not be removed completely. Shortcuts that did not move back are still in %LOCALAPPDATA%\\Nook\\stacks.\n\nWindows may still try to start Nook when you sign in. You can turn that off in Task Manager."},
 	}
 	for _, tt := range tests {
 		if got := Report(tt.renames, tt.err); got != tt.want {

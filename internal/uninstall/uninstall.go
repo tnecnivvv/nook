@@ -7,14 +7,28 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
+	"strings"
 
 	"nook/internal/app"
+	"nook/internal/settings"
 	"nook/internal/stack"
 )
 
 // ErrFilesLeft means that all shortcuts are back and only files in nook's data folder could not be deleted.
 var ErrFilesLeft = errors.New("files left in the data folder")
+
+// ErrAutostart means that windows still starts nook at sign in.
+var ErrAutostart = errors.New("autostart entry left")
+
+// LeftError means that shortcuts could not go back and are still in a stack.
+type LeftError struct {
+	Names []string // empty when a stack can't be read
+	Err   error
+}
+
+func (e *LeftError) Error() string { return fmt.Sprintf("%d shortcuts left: %v", len(e.Names), e.Err) }
+
+func (e *LeftError) Unwrap() error { return e.Err }
 
 // Run dissolves all stacks and deletes nook's data only if that worked, so a shortcut that could not move back stays in its stack.
 func Run() ([]stack.Rename, error) {
@@ -22,37 +36,51 @@ func Run() ([]stack.Rename, error) {
 	if err == nil {
 		err = removeData()
 	}
-	if err != nil && !shortcutsLeft() {
-		err = fmt.Errorf("%w: %w", ErrFilesLeft, err)
+	if err == nil {
+		return renames, nil
 	}
-	return renames, err
+	left, unread := shortcutsLeft()
+	if len(left) > 0 || unread != nil {
+		return renames, &LeftError{Names: left, Err: err}
+	}
+	return renames, fmt.Errorf("%w: %w", ErrFilesLeft, err)
 }
 
-// shortcutsLeft reports whether a stack still holds shortcuts or cannot be read.
-func shortcutsLeft() bool {
+// shortcutsLeft returns the shortcuts still in a stack, with an error when a stack can't be read.
+func shortcutsLeft() ([]string, error) {
 	stacks, err := stack.All()
-	return err != nil || slices.ContainsFunc(stacks, func(s *stack.Stack) bool { return len(s.Items) > 0 })
+	var names []string
+	for _, s := range stacks {
+		for _, it := range s.Items {
+			names = append(names, it.File)
+		}
+	}
+	return names, err
 }
 
 // Report returns the text that tells the user how Run ended.
 func Report(renames []stack.Rename, err error) string {
 	var text string
+	left, isLeft := errors.AsType[*LeftError](err)
 	switch {
-	case err == nil:
-		text = "Nook was removed. All shortcuts are back on the desktop."
+	case isLeft:
+		text = "Nook could not be removed completely. Shortcuts that did not move back are still in %LOCALAPPDATA%\\Nook\\stacks."
 	case errors.Is(err, ErrFilesLeft):
 		text = "All shortcuts are back on the desktop, but some files in %LOCALAPPDATA%\\Nook could not be deleted. You can delete that folder yourself."
 	default:
-		text = "Nook could not be removed completely. Shortcuts that did not move back are still in %LOCALAPPDATA%\\Nook\\stacks."
+		text = "Nook was removed. All shortcuts are back on the desktop."
+	}
+	if isLeft && len(left.Names) > 0 {
+		text += "\n\nThese shortcuts are still there. A program may be using them:\n" + strings.Join(left.Names, "\n")
+	}
+	if errors.Is(err, ErrAutostart) {
+		text += "\n\nWindows may still try to start Nook when you sign in. You can turn that off in Task Manager."
 	}
 	if len(renames) > 0 {
 		text += "\n\nThese names were taken, so the shortcuts got new ones:"
 		for _, r := range renames {
 			text += "\n" + r.Old + " is now " + r.New
 		}
-	}
-	if err != nil {
-		text += "\n\n" + err.Error()
 	}
 	return text
 }
@@ -71,7 +99,11 @@ func removeData() error {
 	if err != nil {
 		return err
 	}
-	files = append(files, filepath.Join(dir, "debug.log"))
+	set, err := settings.Path()
+	if err != nil {
+		return err
+	}
+	files = append(files, set, set+app.TmpExt, filepath.Join(dir, "debug.log"))
 	for _, f := range files {
 		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err

@@ -5,14 +5,14 @@ import (
 	"nook/internal/win"
 )
 
-// sizes of medium desktop icons in dip with the default spacing, for when explorer gives none.
+// medium desktop icons in dip, for when explorer gives no grid.
 const (
 	fallbackIcon  = 48
 	fallbackCellW = 75
 	fallbackCellH = 98
 )
 
-// gridTop is how many pixels explorer leaves between the work area and the first row of icons.
+// gridTop is the gap in pixels between the work area and the first row.
 const gridTop = 2
 
 // layout is the grid of the desktop icons that sizes and places the tiles.
@@ -23,11 +23,13 @@ type layout struct {
 	dpi     uint32      // dpi of the primary monitor
 	origin  win.Point   // center of one icon image in screen pixels
 	icons   []win.Point // image centers of the desktop icons in screen pixels
-	arrange uint32      // explorer's auto arrange and align to grid flags when the grid was read
-	guessed bool        // medium icons, because explorer gave no grid at start; the layout check replaces it as soon as explorer gives one
+	names   []string    // paths of the icons, nil when unknown
+	arrange uint32      // auto arrange and align to grid flags of explorer
+	guessed bool        // explorer gave no grid yet
 }
 
-// readLayout asks explorer for the icon grid; when explorer gives none it returns the error with a guessed layout of medium icons.
+// readLayout asks explorer for the icon grid.
+// With an error it returns a guessed layout of medium icons.
 func readLayout(p monitor) (layout, error) {
 	g, err := desktop.Read()
 	if err != nil {
@@ -38,10 +40,10 @@ func readLayout(p monitor) (layout, error) {
 	return newLayout(g, p), nil
 }
 
-// newLayout turns explorer's grid into a layout for the primary monitor p; without icons the grid starts at the top left of p's work area like explorer's first icon.
-// Note: the origin comes from the first icon, so an icon off the grid, possible with "align icons to grid" off, moves the grid of all tiles.
+// newLayout turns explorer's grid into a layout for the primary monitor p.
+// Note: an icon off the grid moves the grid of all tiles when it is the first.
 func newLayout(g desktop.Grid, p monitor) layout {
-	l := layout{icon: float64(g.Icon), label: float64(g.Cell.X) * 96 / float64(p.dpi), cell: g.Cell, dpi: p.dpi, icons: g.Icons, arrange: g.Arrange}
+	l := layout{icon: float64(g.Icon), label: float64(g.Cell.X) * 96 / float64(p.dpi), cell: g.Cell, dpi: p.dpi, icons: g.Icons, names: g.Names, arrange: g.Arrange}
 	if len(g.Icons) > 0 {
 		l.origin = g.Icons[0]
 	} else {
@@ -51,7 +53,7 @@ func newLayout(g desktop.Grid, p monitor) layout {
 	return l
 }
 
-// floorDiv divides a by b and rounds towards minus infinity, also for a negative a; b is positive.
+// floorDiv divides a by a positive b and rounds towards minus infinity.
 func floorDiv(a, b int32) int32 {
 	q := a / b
 	if a%b != 0 && a < 0 {

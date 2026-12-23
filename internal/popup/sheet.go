@@ -6,14 +6,14 @@ import (
 	"nook/internal/d2d"
 )
 
-// sheet is one picture of all rows below each other, with every entry as it looks without hover, press, focus, menu and hint; scrolling moves it and the zoom scales it.
+// sheet is one picture of all rows, with every entry at rest.
 type sheet struct {
 	canvas *d2d.Canvas
 	area   d2d.RectF // where the picture lies in the unscrolled content, in dip
 	drawn  []bool    // entries that are in the picture
 }
 
-// newSheet makes an empty picture for the entries of g at dpi; fillSheet draws them in when they come into sight.
+// newSheet makes an empty picture; fillSheet draws the entries in.
 func newSheet(t *d2d.Target, g grid, dpi uint32) (*sheet, error) {
 	w, _ := g.size()
 	pw, ph := px(w, dpi), px(float32(g.rows)*rowH, dpi)
@@ -21,21 +21,26 @@ func newSheet(t *d2d.Target, g grid, dpi uint32) (*sheet, error) {
 	if err != nil {
 		return nil, err
 	}
-	// begins on a whole pixel, so the picture is as sharp as the entries drawn by themselves.
+	// a whole pixel keeps the picture as sharp as the entries.
 	top, scale := whole(g.slot(0).Top, dpi), float32(dpi)/96
 	return &sheet{canvas: c, area: d2d.RectF{Top: top, Right: float32(pw) / scale, Bottom: top + float32(ph)/scale}, drawn: make([]bool, g.n)}, nil
 }
 
-// renewSheet starts with an empty picture, at first and after the entries got new places.
+// renewSheet starts with an empty picture, or none for an empty stack.
 func (p *Popup) renewSheet() {
 	p.gfx.sheet.release()
+	p.gfx.sheet = nil
+	if p.g.n == 0 {
+		return
+	}
 	var err error
 	if p.gfx.sheet, err = newSheet(p.gfx.panel, p.g, p.dpi); err != nil {
 		log.Printf("popup picture: %v", err)
 	}
 }
 
-// fillSheet draws the entries from to to-1 into the picture that are missing there; when that fails the picture is given up and every frame draws the entries themselves.
+// fillSheet draws the missing entries from to to-1 into the picture.
+// Note: when that fails, every frame draws the entries themselves.
 func (p *Popup) fillSheet(from, to int, pal palette) {
 	s := p.gfx.sheet
 	if s == nil {
@@ -73,7 +78,7 @@ func (p *Popup) fillSheet(from, to int, pal palette) {
 	}
 }
 
-// draw draws the part r of the picture into t, whose transform is the one of the scrolled content.
+// draw draws the part r of the picture into t, which is scrolled already.
 func (s *sheet) draw(t *d2d.Target, r d2d.RectF, alpha float32) {
 	t.PushClip(r)
 	t.DrawBitmap(s.canvas.Bitmap, s.area, alpha)
