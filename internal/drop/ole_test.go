@@ -68,7 +68,11 @@ func dataObject(t *testing.T, dir string, files []string) *com.Object {
 // the files of a real shell object arrive, called the way windows does it.
 func TestShellFiles(t *testing.T) {
 	useOle(t)
-	dir := t.TempDir()
+	// the shell returns long names, temp paths can have short ones (RUNNER~1).
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	files := []string{filepath.Join(dir, "Raft.url"), filepath.Join(dir, "Spiele für 🎮.lnk")}
 	for _, f := range files {
 		if err := os.WriteFile(f, nil, 0o644); err != nil {
