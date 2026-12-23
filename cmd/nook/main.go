@@ -55,12 +55,15 @@ func run() int {
 		return 0
 	}
 	log.Printf("started %s (pid %d)", app.Version, os.Getpid())
-	// icons come from shell objects, which need com on this thread.
-	if err := com.Init(); err != nil {
+	if windows.GetCurrentProcessToken().IsElevated() {
+		log.Print("running as administrator, windows blocks drops from explorer")
+	}
+	// shell objects and drops on tiles need com on this thread.
+	if err := com.InitOle(); err != nil {
 		log.Printf("com: %v", err)
 		return 1
 	}
-	defer com.Uninit()
+	defer com.UninitOle()
 	stacks, err := stack.All()
 	if err != nil {
 		log.Printf("stacks: %v", err)

@@ -211,6 +211,7 @@ const (
 	slrNoUpdate = 0x0008
 
 	shcneCreate      = 0x0002
+	shcneDelete      = 0x0004
 	shcnfPath        = 0x0005
 	shcnfFlushNoWait = 0x3000
 

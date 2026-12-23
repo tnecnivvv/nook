@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"nook/internal/d2d"
+	"nook/internal/drop"
 	"nook/internal/stack"
 	"nook/internal/win"
 )
@@ -23,7 +24,7 @@ type Tile struct {
 	files  [9]string // shortcuts the icons belong to
 	label  *label
 
-	iconSeq   int // counts the loadIcons calls, so icons of an older one are told apart
+	iconSeq   int // number of the last loadIcons call
 	iconsLeft int // icons the last loadIcons call still waits for
 
 	states states
@@ -40,6 +41,12 @@ type Tile struct {
 	slideFrom win.Point // top left where the slide began
 	slideTo   win.Point // top left where the slide ends
 	slideAt   time.Time // when the slide began
+
+	over      bool      // shortcuts the stack can take are dragged over the tile
+	swell     int32     // pixels the window is larger now on every side
+	swellFrom int32     // swell where the growing or shrinking began
+	swellAt   time.Time // when it began
+	dropped   []string  // shortcuts let go over the tile and not moved yet
 }
 
 // newTile creates and shows the tile of a stack at a spot.
@@ -49,7 +56,7 @@ func (m *Manager) newTile(s *stack.Stack, at spot) (*Tile, error) {
 		t.destroy()
 		return nil, err
 	}
-	// the target draws in pixels, so the whole pixel cells of the grid stay sharp.
+	// 96 dpi, the target draws in pixels.
 	target, err := m.factory.NewTarget(t.hwnd, uint32(t.size), uint32(t.size), 96)
 	if err != nil {
 		t.destroy()
@@ -68,15 +75,16 @@ func (m *Manager) newTile(s *stack.Stack, at spot) (*Tile, error) {
 
 // move puts the tile and its label at x, y without changing the size.
 func (t *Tile) move(x, y int32) {
-	// set before SetWindowPos: a dpi change inside it moves the tile again, and that position must win.
+	// set first, a dpi change inside SetWindowPos moves the tile again.
 	t.x, t.y = x, y
-	if err := win.SetWindowPos(t.hwnd, 0, x, y, 0, 0, win.SwpNoSize|win.SwpNoZOrder|win.SwpNoActivate); err != nil {
+	if err := win.SetWindowPos(t.hwnd, 0, x-t.swell, y-t.swell, 0, 0, win.SwpNoSize|win.SwpNoZOrder|win.SwpNoActivate); err != nil {
 		log.Printf("tile %s move: %v", t.stack.ID, err)
 	}
 	t.label.follow()
 }
 
-// dpiChanged resizes the tile for a new dpi: at the rectangle windows suggests while dragging, so the tile stays under the mouse, and at the same top left otherwise.
+// dpiChanged resizes the tile for a new dpi.
+// While dragging it takes the suggested place, which stays under the mouse.
 func (t *Tile) dpiChanged(dpi uint32, suggested win.Rect) {
 	if dpi == t.dpi {
 		return
@@ -90,15 +98,11 @@ func (t *Tile) dpiChanged(dpi uint32, suggested win.Rect) {
 	t.m.placeAll()
 }
 
-// resize sizes the window, the target, the icons and the label for dpi and the desktop icon size, and puts the tile at x, y.
+// resize puts the tile at x, y in the size for dpi and the desktop icons.
 func (t *Tile) resize(dpi uint32, x, y int32) {
-	t.dpi, t.size, t.x, t.y = dpi, px(t.m.lay.icon, dpi), x, y
-	if err := win.SetWindowPos(t.hwnd, 0, x, y, t.size, t.size, win.SwpNoZOrder|win.SwpNoActivate); err != nil {
-		log.Printf("tile %s resize: %v", t.stack.ID, err)
-	}
-	if err := t.target.Resize(uint32(t.size), uint32(t.size)); err != nil {
-		log.Printf("tile %s resize target: %v", t.stack.ID, err)
-	}
+	win.KillTimer(t.hwnd, swellTimer)
+	t.dpi, t.size, t.x, t.y, t.swell = dpi, px(t.m.lay.icon, dpi), x, y, 0
+	t.fit()
 	t.loadIcons()
 	if t.label != nil {
 		if err := t.label.draw(); err != nil {
@@ -108,7 +112,18 @@ func (t *Tile) resize(dpi uint32, x, y int32) {
 	win.InvalidateRect(t.hwnd)
 }
 
-// place puts the tile at a spot, resized first when the spot has another dpi or the desktop icons another size.
+// fit sizes the window and the target for size and swell.
+func (t *Tile) fit() {
+	edge := t.size + 2*t.swell
+	if err := win.SetWindowPos(t.hwnd, 0, t.x-t.swell, t.y-t.swell, edge, edge, win.SwpNoZOrder|win.SwpNoActivate); err != nil {
+		log.Printf("tile %s resize: %v", t.stack.ID, err)
+	}
+	if err := t.target.Resize(uint32(edge), uint32(edge)); err != nil {
+		log.Printf("tile %s resize target: %v", t.stack.ID, err)
+	}
+}
+
+// place puts the tile at a spot, resized when its size changes there.
 func (t *Tile) place(at spot) {
 	if at.dpi != t.dpi || px(t.m.lay.icon, at.dpi) != t.size {
 		t.resize(at.dpi, at.x, at.y)
@@ -117,7 +132,7 @@ func (t *Tile) place(at spot) {
 	t.move(at.x, at.y)
 }
 
-// setVisible shows or hides the tile and its label; a shown tile takes its z-order place through keepZ.
+// setVisible shows or hides the tile and its label.
 func (t *Tile) setVisible(on bool) {
 	if !on {
 		t.label.hide()
@@ -144,7 +159,8 @@ func (t *Tile) destroy() {
 	t.target = nil
 	if t.hwnd != 0 {
 		hwnd := t.hwnd
-		// removed first, so the messages DestroyWindow sends no longer reach the tile.
+		drop.Revoke(hwnd)
+		// removed first, DestroyWindow still sends messages.
 		delete(tiles, hwnd)
 		t.hwnd = 0
 		if err := win.DestroyWindow(hwnd); err != nil {

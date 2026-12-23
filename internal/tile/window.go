@@ -5,6 +5,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"nook/internal/drop"
 	"nook/internal/glass"
 	"nook/internal/win"
 )
@@ -29,7 +30,8 @@ func registerClass(instance uintptr, name string, proc uintptr) error {
 	return err
 }
 
-// createWindow creates the hidden tile window with acrylic, round corners and the dark or light frame.
+// createWindow creates the hidden glass window, which takes drops.
+// Note: when windows refuses the drops, the tile works without them.
 func (t *Tile) createWindow() error {
 	hwnd, err := glass.NewWindow(t.m.instance, tileClass, win.WsExToolWindow|win.WsExNoActivate, t.m.dark, t.x, t.y, t.size, t.size)
 	if err != nil {
@@ -37,10 +39,13 @@ func (t *Tile) createWindow() error {
 	}
 	t.hwnd = hwnd
 	tiles[hwnd] = t
+	if err := drop.Register(hwnd, t); err != nil {
+		log.Printf("tile %s drops: %v", t.stack.ID, err)
+	}
 	return nil
 }
 
-// keepZ holds a tile at its z-order place: at the bottom, which is right above the desktop because windows keeps the desktop below all other windows, or topmost while "show desktop" is on or a popup is open from it.
+// keepZ holds a tile at its z-order place, see [Manager.zAfter].
 func (m *Manager) keepZ(t *Tile, lParam uintptr) {
 	wp := win.WindowPosAt(lParam)
 	if wp.Flags&win.SwpNoZOrder == 0 {
@@ -67,7 +72,7 @@ func tileWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		t.paint()
 		return 0
 	case win.WmNcActivate:
-		// always drawn as active, so the acrylic stays when another window gets the focus.
+		// always drawn as active, else the acrylic goes with the focus.
 		return win.DefWindowProc(hwnd, msg, 1, lParam)
 	case win.WmMouseActivate:
 		return win.MaNoActivate
@@ -92,9 +97,15 @@ func tileWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		t.captureLost()
 		return 0
 	case win.WmTimer:
-		if wParam == slideTimer {
+		switch wParam {
+		case slideTimer:
 			t.step()
+		case swellTimer:
+			t.stepSwell()
 		}
+		return 0
+	case wmDropped:
+		t.addDropped()
 		return 0
 	case win.WmDpiChanged:
 		t.dpiChanged(uint32(wParam&0xFFFF), win.RectAt(lParam))

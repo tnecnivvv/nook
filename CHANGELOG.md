@@ -9,6 +9,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - "New stack" in the tray menu puts an empty stack into the first free spot from the top right of the main screen.
 - An empty stack opens now, so you can give it a name.
+- Drag one or more shortcuts from the desktop onto a stack to add them at the end. The stack grows and gets brighter while you hold them over it. Other files and shortcuts from the public desktop show the forbidden sign.
 
 ### Fixed
 
@@ -19,6 +20,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `tile`: `New` takes an `Events` interface instead of five callbacks. `NewStack` makes a tile while Nook runs and saves its position right away, so new stacks don't swap places.
 - `glassmenu`: an item can have a line above it.
 - `popup`: `fit` cuts the shown rows to the height of the work area. A stack without entries has no picture of its rows, and the arrow keys do nothing there.
+- `drop`: new package, takes files that Explorer drags onto a window. It answers every drop with "nothing done", so Explorer never moves or deletes a file itself. The main thread starts OLE instead of plain COM for it.
+- `stack`: `AddAll` replaces `Add` and goes on when one shortcut can't be moved. Both checks and moves are in `add.go` now.
+- `tile`: `swell.go` has the growing and `drop.go` moves the shortcuts after Explorer is done with the drop.
 
 ## 0.5.1 - 2026-12-21
 

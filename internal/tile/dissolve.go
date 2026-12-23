@@ -162,8 +162,10 @@ func renamed(backs []stack.Back) []string {
 	var lines []string
 	for _, b := range backs {
 		if name := filepath.Base(b.Path); name != b.File {
-			lines = append(lines, b.File+" is now "+name+".")
+			lines = append(lines, renameLine(b.File, name))
 		}
 	}
 	return lines
 }
+
+func renameLine(from, to string) string { return from + " is now " + to + "." }

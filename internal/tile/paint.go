@@ -11,19 +11,21 @@ import (
 // deadAlpha is the opacity of the mini icon of a shortcut that leads nowhere.
 const deadAlpha = 0.45
 
-// tints are the colors laid over the acrylic: hover lightens, pressing darkens.
-type tints struct{ rest, hover, pressed d2d.ColorF }
+// tints are the colors laid over the acrylic.
+type tints struct{ rest, hover, pressed, over d2d.ColorF }
 
 var (
 	darkTints = tints{
 		rest:    d2d.ColorF{A: 0.12},
 		hover:   d2d.ColorF{R: 1, G: 1, B: 1, A: 0.06},
 		pressed: d2d.ColorF{A: 0.24},
+		over:    d2d.ColorF{R: 1, G: 1, B: 1, A: 0.16},
 	}
 	lightTints = tints{
 		rest:    d2d.ColorF{R: 1, G: 1, B: 1, A: 0.10},
 		hover:   d2d.ColorF{R: 1, G: 1, B: 1, A: 0.22},
 		pressed: d2d.ColorF{A: 0.06},
+		over:    d2d.ColorF{R: 1, G: 1, B: 1, A: 0.40},
 	}
 )
 
@@ -34,6 +36,8 @@ func (t *Tile) tint() d2d.ColorF {
 		p = darkTints
 	}
 	switch {
+	case t.over:
+		return p.over
 	case t.pressed:
 		return p.pressed
 	case t.hover:
@@ -52,6 +56,8 @@ func (t *Tile) paint() {
 	}
 	t.target.BeginDraw()
 	t.target.Clear(t.tint())
+	// the mini icons grow with the tile.
+	t.target.SetTransform(float32(t.size+2*t.swell)/float32(t.size), 0, 0)
 	cells := grid(t.size)
 	for i, b := range t.icons {
 		if b == nil {

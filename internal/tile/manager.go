@@ -111,6 +111,10 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 	switch msg {
 	case m.taskbarCreated:
 		m.dialog.Destroy()
+		// a drag that ended with explorer never leaves its tile.
+		for _, t := range m.tiles {
+			t.setOver(false)
+		}
 		// explorer restarted with new windows and maybe a new z-order and grid.
 		m.attach()
 		m.setRaised(false)
