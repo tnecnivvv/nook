@@ -28,8 +28,9 @@ const (
 type Item struct {
 	Glyph string // symbol in segoe fluent icons
 	Text  string
-	Line  bool   // draws a line above the row
-	Run   func() // runs after the menu is gone
+	Line  bool        // draws a line above the row
+	Run   func()      // runs after the menu is gone, or at once for a switch
+	On    func() bool // state of the switch in the row, nil without one
 }
 
 // Menu is a glass menu; while closed it holds no window and no graphics.
@@ -54,10 +55,11 @@ type Menu struct {
 	openedAt time.Time
 	closedAt time.Time
 
-	hover    int  // row under the mouse, or none
-	pressed  int  // row the mouse went down on, or none
-	focus    int  // row selected with the keyboard, or none
-	tracking bool // WM_MOUSELEAVE is requested
+	hover    int    // row under the mouse, or none
+	pressed  int    // row the mouse went down on, or none
+	focus    int    // row selected with the keyboard, or none
+	tracking bool   // WM_MOUSELEAVE is requested
+	on       []bool // state of the switches, false for other rows
 
 	gfx *graphics
 }
@@ -78,6 +80,7 @@ func New(instance uintptr, header string, items ...Item) *Menu {
 		if it.Line {
 			r.lines = append(r.lines, i)
 		}
+		r.wide = r.wide || it.On != nil
 	}
 	return &Menu{instance: instance, header: header, items: items, rows: r}
 }
@@ -167,6 +170,7 @@ func (m *Menu) open(p win.Point, above, keyboard bool) error {
 	if keyboard {
 		m.focus = 0
 	}
+	m.readSwitches()
 	if err := m.place(p, above); err != nil {
 		return err
 	}
@@ -192,8 +196,15 @@ func (m *Menu) open(p win.Point, above, keyboard bool) error {
 	return nil
 }
 
-// run closes the menu at once and runs row i.
+// run closes the menu at once and runs row i; a switch keeps it open.
 func (m *Menu) run(i int) {
+	if m.items[i].On != nil {
+		m.pressed = none
+		m.items[i].Run()
+		m.readSwitches()
+		win.InvalidateRect(m.hwnd)
+		return
+	}
 	m.giveBack()
 	m.closedAt = time.Now()
 	m.destroy()

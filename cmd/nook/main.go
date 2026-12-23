@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"nook/internal/app"
+	"nook/internal/autostart"
 	"nook/internal/com"
 	"nook/internal/msgwin"
 	"nook/internal/popup"
@@ -104,7 +105,11 @@ func run() int {
 			log.Printf("close window: %v", err)
 		}
 	}
-	if t, err = tray.New(w.HWnd, w.Instance, "Nook "+app.Version, func() { tiles.NewStack() }, quit); err != nil {
+	if err := autostart.Repair(); err != nil {
+		log.Printf("autostart: %v", err)
+	}
+	do := tray.Actions{NewStack: func() { tiles.NewStack() }, Autostart: autostart.On, ToggleAutostart: toggleAutostart, Quit: quit}
+	if t, err = tray.New(w.HWnd, w.Instance, "Nook "+app.Version, do); err != nil {
 		log.Printf("tray: %v", err)
 		return 1
 	}
@@ -113,7 +118,7 @@ func run() int {
 		return 1
 	}
 	// without tiles nook keeps running, so it can still be quit from the tray.
-	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify, tileEvents{&pop}); err != nil {
+	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify, tileEvents{&pop, t.Notify}); err != nil {
 		log.Printf("tiles: %v", err)
 	} else {
 		factory, write := tiles.Graphics()
@@ -131,7 +136,10 @@ func run() int {
 }
 
 // tileEvents hands the events of the tiles to the popup, created after them.
-type tileEvents struct{ pop **popup.Popup }
+type tileEvents struct {
+	pop    **popup.Popup
+	notify func(text string)
+}
 
 func (e tileEvents) Open(t *tile.Tile) { (*e.pop).Open(t) }
 
@@ -142,23 +150,26 @@ func (e tileEvents) Close() { (*e.pop).Close() }
 
 func (e tileEvents) Checked(t *tile.Tile) { (*e.pop).Checked(t) }
 
+func (e tileEvents) Filled() { startAutostart(e.notify) }
+
 func (e tileEvents) Dissolved(s *stack.Stack) { (*e.pop).Forget(s) }
 
 // runUninstall writes no log, it deletes debug.log.
 func runUninstall() int {
 	log.SetOutput(io.Discard)
 	if err := app.CloseRunning(hostClass, 5*time.Second); err != nil {
-		return fail(err)
+		return notRemoved()
 	}
 	// holding the mutex keeps a new nook from starting while shortcuts move.
 	only, err := app.Acquire()
-	if err != nil {
-		return fail(err)
+	if err != nil || !only {
+		return notRemoved()
 	}
-	if !only {
-		return fail(errors.New("nook is still running"))
-	}
+	startErr := autostart.Disable()
 	renames, err := uninstall.Run()
+	if startErr != nil {
+		err = errors.Join(err, uninstall.ErrAutostart)
+	}
 	if err != nil {
 		message(uninstall.Report(renames, err), windows.MB_ICONERROR)
 		return 1
@@ -167,8 +178,9 @@ func runUninstall() int {
 	return 0
 }
 
-func fail(err error) int {
-	message(uninstall.Report(nil, err), windows.MB_ICONERROR)
+// notRemoved is for a running nook that does not quit, nothing was changed.
+func notRemoved() int {
+	message("Nook is still running, so nothing was removed. Quit it in the tray menu and try again.", windows.MB_ICONERROR)
 	return 1
 }
 

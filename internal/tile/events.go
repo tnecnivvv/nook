@@ -12,6 +12,8 @@ type Events interface {
 	Close()
 	// Checked runs when shortcuts of a tile got new states.
 	Checked(t *Tile)
+	// Filled runs when shortcuts went into a stack.
+	Filled()
 	// Dissolved runs when a stack and its tile are gone.
 	Dissolved(s *stack.Stack)
 }

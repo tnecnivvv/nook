@@ -3,6 +3,7 @@ package glassmenu
 import (
 	"testing"
 
+	"nook/internal/d2d"
 	"nook/internal/win"
 )
 
@@ -64,6 +65,27 @@ func TestAt(t *testing.T) {
 		if got := tt.r.at(tt.x, tt.y); got != tt.want {
 			t.Errorf("%s: at(%v, %v) = %d, want %d", tt.name, tt.x, tt.y, got, tt.want)
 		}
+	}
+}
+
+func TestSwitch(t *testing.T) {
+	r := rows{header: true, n: 3, lines: []int{2}, wide: true}
+	if w := r.width(); w != 240 {
+		t.Errorf("width %v", w)
+	}
+	row := r.rect(1)
+	got := switchRect(row)
+	if want := (d2d.RectF{Left: 184, Top: 83, Right: 224, Bottom: 103}); got != want {
+		t.Errorf("switch at %v, want %v", got, want)
+	}
+	for on, left := range map[bool]float32{false: 188, true: 208} {
+		if knob, want := knobRect(got, on), (d2d.RectF{Left: left, Top: 87, Right: left + 12, Bottom: 99}); knob != want {
+			t.Errorf("knob at %v, want %v", knob, want)
+		}
+	}
+	// the whole row counts for a click, also the switch.
+	if i := r.at(204, 93); i != 1 {
+		t.Errorf("row %d under the switch", i)
 	}
 }
 

@@ -99,6 +99,7 @@ func (m *Manager) fill(s *stack.Stack, ic dragIcon, paths []string, got stack.Fe
 	if report := addReport(added, failed); report != "" {
 		m.notify(report)
 	}
+	m.events.Filled()
 }
 
 // iconSpot returns the cell of an icon, or the nearest free one.

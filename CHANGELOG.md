@@ -12,10 +12,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - An empty stack opens now, so you can give it a name.
 - Drag one or more shortcuts from the desktop onto a stack to add them at the end. The stack grows and gets brighter while you hold them over it. Other files show the forbidden sign.
 - Shortcuts from the public desktop can go into a stack too. Windows asks for admin rights first. If you decline, the shortcut stays where it is. Out of the stack it goes to your own desktop, so other users of the PC don't see it anymore.
+- Nook starts with Windows once you put the first shortcut into a stack, and tells you so. "Start with Windows" in the tray menu turns it off and on. The switch also shows when it was turned off in Task Manager.
+- `--uninstall` removes the start with Windows too.
 
 ### Fixed
 
 - On small screens with high scaling a stack with four rows reached below the screen. The popup shows fewer rows there and scrolls.
+- When `--uninstall` can't move a shortcut back, the message names the shortcut instead of an internal error.
 
 ### Internal
 
@@ -28,6 +31,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `tile`: `follow.go` follows a drag over the desktop icons every 15 ms and `overlay.go` puts a glass window over the icon under the mouse, which takes the drop. Both exist only while something is dragged. `gone.go` keeps a new tile in its cell while Explorer still shows the moved icon.
 - `desktop`: `Read` returns the path of every icon too.
 - `stack`: `Fill` moves several shortcuts into a new stack and puts them back when less than two could be moved.
+- `autostart`: new package for the entry under `HKCU\...\Run`. At start Nook corrects the path only when the old file is gone, so a second copy doesn't take over.
+- `settings`: new package for `settings.json` in the data folder. So far it only remembers that the start with Windows was decided.
+- `app`: `WriteFile` has the safe write through a temp file, `stack` and `settings` share it.
+- `glassmenu`: an item can have a switch. A click changes it and the menu stays open. `theme` reads the accent color for it.
 - `win`: `MoveInto` moves files through `IFileOperation`, which shows the admin question of Windows. It shares its code with `Recycle`.
 - `stack`: `Fetch` moves the shortcuts of the public desktop before `AddAll` and `Fill` add them. It only touches files, so `tile/fetch.go` runs it on another thread and Nook keeps running while the question is open.
 

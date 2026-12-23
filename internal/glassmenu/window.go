@@ -60,7 +60,7 @@ func (m *Menu) place(p win.Point, above bool) error {
 		return err
 	}
 	m.dpi = dpi
-	m.w, m.h = m.px(menuWidth), m.px(m.rows.height())
+	m.w, m.h = m.px(m.rows.width()), m.px(m.rows.height())
 	if above {
 		m.x, m.y = placeAbove(mi.Work, p, m.w, m.h, m.px(anchorGap))
 	} else {

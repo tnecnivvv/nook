@@ -63,6 +63,9 @@ func (t *Tile) add(files []string, got stack.Fetched) {
 	if report := addReport(added, failed); report != "" {
 		t.m.notify(report)
 	}
+	if len(added) > 0 {
+		t.m.events.Filled()
+	}
 }
 
 // addReport names shortcuts that stayed or were renamed, empty for none.

@@ -7,11 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"nook/internal/app"
 )
 
 const (
 	jsonName      = "stack.json"
-	jsonTmp       = "stack.json.tmp"
+	jsonTmp       = jsonName + app.TmpExt
 	itemsDir      = "items"
 	formatVersion = 2
 )
@@ -44,7 +46,7 @@ func readFile(path string) (file, error) {
 	return f, nil
 }
 
-// save writes stack.json through a temp file and a rename, so a crash leaves either the old or the new file.
+// save writes stack.json.
 func (s *Stack) save() error {
 	items := s.Items
 	if items == nil {
@@ -54,23 +56,7 @@ func (s *Stack) save() error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(s.dir, jsonTmp)
-	f, err := os.Create(tmp)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(s.dir, jsonName))
+	return app.WriteFile(filepath.Join(s.dir, jsonName), data)
 }
 
 // moveBroken moves an unreadable stack.json to the broken folder as <id>-<time>.json.

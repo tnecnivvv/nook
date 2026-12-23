@@ -18,8 +18,17 @@ const (
 	iconResource = "APP"
 	// symbols in segoe fluent icons.
 	addGlyph   = "\uE710"
+	startGlyph = "\uE770"
 	powerGlyph = "\uE7E8"
 )
+
+// Actions are what the menu of the icon does.
+type Actions struct {
+	NewStack        func()
+	Autostart       func() bool // reports whether windows starts nook
+	ToggleAutostart func()
+	Quit            func()
+}
 
 // Tray is the icon in the notification area.
 type Tray struct {
@@ -32,14 +41,15 @@ type Tray struct {
 }
 
 // New prepares the tray icon for the hidden window; Add shows it.
-func New(hwnd, instance uintptr, tip string, onNew, onQuit func()) (*Tray, error) {
+func New(hwnd, instance uintptr, tip string, do Actions) (*Tray, error) {
 	msg, err := win.RegisterWindowMessage("TaskbarCreated")
 	if err != nil {
 		return nil, err
 	}
 	menu := glassmenu.New(instance, tip,
-		glassmenu.Item{Glyph: addGlyph, Text: "New stack", Run: onNew},
-		glassmenu.Item{Glyph: powerGlyph, Text: "Quit", Line: true, Run: onQuit})
+		glassmenu.Item{Glyph: addGlyph, Text: "New stack", Run: do.NewStack},
+		glassmenu.Item{Glyph: startGlyph, Text: "Start with Windows", Run: do.ToggleAutostart, On: do.Autostart},
+		glassmenu.Item{Glyph: powerGlyph, Text: "Quit", Line: true, Run: do.Quit})
 	return &Tray{hwnd: hwnd, instance: instance, tip: tip, taskbarCreated: msg, menu: menu}, nil
 }
 

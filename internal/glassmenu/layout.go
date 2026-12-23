@@ -20,6 +20,7 @@ const (
 	slide     = 8
 	anchorGap = 8
 	menuWidth = 200
+	wideWidth = 240 // with a switch
 )
 
 // none stands for no row.
@@ -30,6 +31,14 @@ type rows struct {
 	header bool
 	n      int
 	lines  []int // rows with a line above them
+	wide   bool  // a row has a switch
+}
+
+func (r rows) width() float32 {
+	if r.wide {
+		return wideWidth
+	}
+	return menuWidth
 }
 
 // top is where the first row starts.
@@ -51,13 +60,13 @@ func (r rows) rect(i int) d2d.RectF {
 			y += lineSpace
 		}
 	}
-	return d2d.RectF{Left: pad, Top: y, Right: menuWidth - pad, Bottom: y + rowHeight}
+	return d2d.RectF{Left: pad, Top: y, Right: r.width() - pad, Bottom: y + rowHeight}
 }
 
 // line is the line above row i.
 func (r rows) line(i int) d2d.RectF {
 	y := r.rect(i).Top - lineGap
-	return d2d.RectF{Left: pad, Top: y - 1, Right: menuWidth - pad, Bottom: y}
+	return d2d.RectF{Left: pad, Top: y - 1, Right: r.width() - pad, Bottom: y}
 }
 
 // at returns the row under a point, or none.
