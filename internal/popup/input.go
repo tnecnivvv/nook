@@ -12,7 +12,7 @@ const (
 	hintTimer  = 1
 	hintMs     = 4000
 	barTimer   = 2
-	barMs      = 1000 // how long the scroll bar stays after the last scroll while the mouse is outside
+	barMs      = 1000 // how long the scroll bar stays after the last scroll
 	tipTimer   = 3
 	caretTimer = 4
 )
@@ -65,7 +65,8 @@ func (p *Popup) mouseLeave() {
 	win.InvalidateRect(p.panel)
 }
 
-// mouseDown places the caret in the title field, starts renaming on the title, grabs the thumb of the scroll bar or presses an entry; a click outside the field keeps the new title first, and one on the track beside the thumb does nothing.
+// mouseDown handles a press on the title, the scroll bar or an entry.
+// A press outside the field keeps the new title first.
 func (p *Popup) mouseDown(lParam uintptr) {
 	p.hideHint()
 	p.hideTip()
@@ -101,7 +102,7 @@ func (p *Popup) grab(y float32) {
 	win.SetCapture(p.panel)
 }
 
-// mouseUp lets go of the thumb, or starts the entry the press began on when the mouse is still over it.
+// mouseUp lets go of the thumb or starts the pressed entry under the mouse.
 func (p *Popup) mouseUp(lParam uintptr) {
 	if p.dragging {
 		win.ReleaseCapture()
@@ -115,7 +116,7 @@ func (p *Popup) mouseUp(lParam uintptr) {
 	}
 }
 
-// dragEnd ends a thumb drag when the panel loses the mouse capture, which ReleaseCapture causes too.
+// dragEnd ends a thumb drag when the panel loses the mouse capture.
 func (p *Popup) dragEnd() {
 	if !p.dragging {
 		return
@@ -136,7 +137,7 @@ func (p *Popup) wheel(delta int16) {
 	}
 }
 
-// setScroll moves the content to offset s, shows the scroll bar and finds the entry that is now under the mouse.
+// setScroll moves the content and finds the entry now under the mouse.
 func (p *Popup) setScroll(s float32) {
 	if s == p.scroll {
 		return
@@ -149,7 +150,7 @@ func (p *Popup) setScroll(s float32) {
 	p.showBar()
 }
 
-// showBar shows the scroll bar and lets the timer hide it again when the mouse is outside the panel.
+// showBar shows the scroll bar until the timer or the mouse hides it.
 func (p *Popup) showBar() {
 	p.barOn = true
 	if err := win.SetTimer(p.panel, barTimer, barMs); err != nil {
@@ -158,7 +159,7 @@ func (p *Popup) showBar() {
 	win.InvalidateRect(p.panel)
 }
 
-// key handles a key press in the panel: while renaming it goes to the title field, else Esc closes, the arrows move the focus, Enter starts the focused entry and F2 renames.
+// key handles a key press, which goes to the title field while renaming.
 func (p *Popup) key(vk uintptr) {
 	if p.ed != nil {
 		p.editKey(vk)
@@ -185,8 +186,11 @@ func (p *Popup) key(vk uintptr) {
 	}
 }
 
-// moveFocus moves the keyboard focus and scrolls its row into sight; the first arrow only shows the focus on the first entry.
+// moveFocus moves the keyboard focus and scrolls to it, first to entry 0.
 func (p *Popup) moveFocus(dx, dy int) {
+	if p.g.n == 0 {
+		return
+	}
 	if !p.keys {
 		p.keys, p.focus = true, 0
 	} else {
@@ -196,7 +200,7 @@ func (p *Popup) moveFocus(dx, dy int) {
 	win.InvalidateRect(p.panel)
 }
 
-// deactivated closes the popup when another window comes to the front, except for its own menu, a question about an entry and while a start runs: the started program takes the front on purpose.
+// deactivated closes the popup unless its own menu, question or start did it.
 func (p *Popup) deactivated() {
 	if p.menu.IsOpen() || p.asking {
 		return
@@ -208,7 +212,7 @@ func (p *Popup) deactivated() {
 	p.Close()
 }
 
-// showHint says under entry i for a few seconds that it could not be opened.
+// showHint says under entry i for a while that it could not be opened.
 func (p *Popup) showHint(i int) {
 	p.hint = i
 	if err := win.SetTimer(p.panel, hintTimer, hintMs); err != nil {

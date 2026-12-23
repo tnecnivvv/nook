@@ -8,11 +8,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - "New stack" in the tray menu puts an empty stack into the first free spot from the top right of the main screen.
+- An empty stack opens now, so you can give it a name.
+
+### Fixed
+
+- On small screens with high scaling a stack with four rows reached below the screen. The popup shows fewer rows there and scrolls.
 
 ### Internal
 
 - `tile`: `New` takes an `Events` interface instead of five callbacks. `NewStack` makes a tile while Nook runs and saves its position right away, so new stacks don't swap places.
 - `glassmenu`: an item can have a line above it.
+- `popup`: `fit` cuts the shown rows to the height of the work area. A stack without entries has no picture of its rows, and the arrow keys do nothing there.
 
 ## 0.5.1 - 2026-12-21
 

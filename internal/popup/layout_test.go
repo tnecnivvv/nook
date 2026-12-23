@@ -40,6 +40,33 @@ func TestNewGrid(t *testing.T) {
 	}
 }
 
+func TestFit(t *testing.T) {
+	tests := []struct {
+		name  string
+		n     int
+		h     float32
+		shown int
+		max   float32
+	}{
+		{"1920x1080 at 100 %", 16, 1032, 4, 0},
+		{"just enough", 16, 550, 4, 0},
+		{"one dip short", 16, 549, 3, 122},
+		{"1920x1080 at 200 %", 16, 492, 3, 122},
+		{"1366x768 at 150 %", 20, 464, 3, 244},
+		{"few entries stay", 5, 464, 2, 0},
+		{"smaller than one row", 16, 100, 1, 366},
+	}
+	for _, tt := range tests {
+		g := newGrid(tt.n).fit(tt.h)
+		if g.shown != tt.shown || g.maxScroll() != tt.max {
+			t.Errorf("%s: %d rows, scrolls %v; want %d, %v", tt.name, g.shown, g.maxScroll(), tt.shown, tt.max)
+		}
+		if _, h := g.size(); h > tt.h && g.shown > 1 {
+			t.Errorf("%s: %v dip high", tt.name, h)
+		}
+	}
+}
+
 func TestCells(t *testing.T) {
 	g := newGrid(16)
 	if p := g.plate(5); p.Left != 134 || p.Top != 178 || p.Right != 206 || p.Bottom != 250 {

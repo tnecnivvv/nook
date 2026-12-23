@@ -80,7 +80,7 @@ func fade(c d2d.ColorF, a float32) d2d.ColorF {
 	return c
 }
 
-// paintPanel draws the tint, the title, the entries and the scroll bar, zoomed and faded by how far the popup is open.
+// paintPanel draws the panel, zoomed and faded by how far it is open.
 func (p *Popup) paintPanel() {
 	var ps win.PaintStruct
 	win.BeginPaint(p.panel, &ps)
@@ -93,7 +93,7 @@ func (p *Popup) paintPanel() {
 	scroll := whole(p.scroll, p.dpi)
 	from, to := p.g.inView(scroll)
 	if p.glide != nil {
-		// the first entry in sight can still be on its way into the row above.
+		// the first entry in sight can still be on its way up.
 		from = max(from-1, 0)
 	}
 	p.fillSheet(from, to, pal)
@@ -104,6 +104,9 @@ func (p *Popup) paintPanel() {
 	t.Clear(pal.tint)
 	t.SetTransform(v.s, v.x, v.y)
 	err := p.drawTitle(pal, alpha)
+	if p.g.n == 0 {
+		err = errors.Join(err, p.drawEmpty(pal, alpha))
+	}
 	t.PushClip(p.g.clip())
 	s := p.gfx.sheet
 	if s != nil && p.glide == nil {
@@ -143,12 +146,12 @@ func (p *Popup) paintPanel() {
 	}
 }
 
-// live reports whether entry i looks different from its picture: hovered, pressed, focused, with its menu open or with the hint.
+// live reports whether entry i looks different from its picture.
 func (p *Popup) live(i int) bool {
 	return p.hover == i && (p.pressed < 0 || p.pressed == i) || p.keys && p.focus == i || p.marked == i || p.hint == i
 }
 
-// drawTitle draws the stack's name, a dimmed placeholder for a stack without one, or the field while it is renamed.
+// drawTitle draws the name, a dimmed placeholder or the field for renaming.
 func (p *Popup) drawTitle(pal palette, alpha float32) error {
 	if p.ed != nil {
 		p.drawField(pal)
@@ -161,7 +164,7 @@ func (p *Popup) drawTitle(pal palette, alpha float32) error {
 	return p.gfx.panel.DrawText(name, p.titleFormat, p.g.title(), fade(c, alpha))
 }
 
-// drawBar draws the thumb of the scroll bar while it shows, wide while the mouse is over the bar or holds the thumb.
+// drawBar draws the thumb of the scroll bar, wide under the mouse.
 func (p *Popup) drawBar(pal palette, alpha float32) {
 	if !p.barOn {
 		return
@@ -174,7 +177,7 @@ func (p *Popup) drawBar(pal palette, alpha float32) {
 	p.gfx.panel.FillRoundedRect(r, (r.Right-r.Left)/2, fade(pal.bar, alpha))
 }
 
-// drawEntry draws the plate, the icon and the name of entry i into t, a dead one faded with a warning sign; a live one also shows its state: a hovered plate and one with its menu open grow, a pressed one shrinks and darkens, the focus has a ring, and the hint takes the place of the name after a failed start.
+// drawEntry draws entry i into t, with its state when it is live.
 func (p *Popup) drawEntry(t *d2d.Target, i int, v view, scroll float32, pal palette, alpha float32, live bool) error {
 	pl, lb := p.g.plate(i), p.g.label(i)
 	dead, content := p.states[i] != target.Alive, alpha
@@ -211,12 +214,12 @@ func (p *Popup) drawEntry(t *d2d.Target, i int, v view, scroll float32, pal pale
 	if live && p.hint == i {
 		r := snap(p.g.hint(i), scroll, p.dpi)
 		t.FillRoundedRect(r, hintH/2, fade(pal.hint, alpha))
-		// directwrite centers the whole line, which puts the letters below the middle.
+		// directwrite puts the letters below the middle.
 		r.Top, r.Bottom = r.Top-hintLift, r.Bottom-hintLift
 		return errors.Join(err, t.DrawText(hintText, p.hintFormat, r, fade(pal.hintText, alpha)))
 	}
 	if s := p.gfx.sheet; live && s != nil {
-		// drawn again the name could land a pixel higher or lower than in the picture.
+		// drawn again the name could land a pixel higher or lower.
 		s.draw(t, p.g.nameSlot(i), alpha)
 		return err
 	}
