@@ -15,7 +15,7 @@ import (
 
 // contextMenu closes the popup and opens the menu of the tile at the mouse.
 func (t *Tile) contextMenu() {
-	if t.pressed || t.m.cancelQuestion() {
+	if t.pressed || t.m.cancelQuestion() || t.fetching() {
 		return
 	}
 	p, err := win.GetCursorPos()

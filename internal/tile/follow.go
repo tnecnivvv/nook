@@ -37,7 +37,7 @@ type drag struct {
 // Note: a shortcut renamed since the last read of the icons is no target.
 func (m *Manager) startDrag() {
 	m.endDrag()
-	if m.stale || !win.LeftButtonDown() {
+	if m.stale || m.fetch != nil || !win.LeftButtonDown() {
 		return
 	}
 	mons, err := monitors()

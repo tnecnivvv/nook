@@ -50,6 +50,7 @@ type Manager struct {
 	backUntil      time.Time       // when the wait for them ends
 	gone           gone            // shortcuts under a new tile that explorer may still show
 	drag           *drag           // the running drag and drop of explorer, or nil
+	fetch          *fetch          // shortcuts on their way from the public desktop, or nil
 	notify         func(text string)
 	events         Events
 }
@@ -134,6 +135,8 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 		m.startCheckTimer()
 	case wmOverlayIcons:
 		m.drag.iconsLoaded()
+	case wmFetched:
+		m.fetched()
 	case win.WmDisplayChange:
 		m.endDrag()
 		m.dialog.Destroy()

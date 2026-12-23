@@ -15,8 +15,9 @@ const wmDropped = win.WmApp + 7
 
 // DragEnter takes files when all of them can go into the stack.
 // A tile with an open popup takes none, the popup would show old entries.
+// While windows asks for admin rights no tile takes any.
 func (t *Tile) DragEnter(files []string) bool {
-	if t == t.m.lifted || !stack.Accepts(files) {
+	if t == t.m.lifted || t.m.fetch != nil || !stack.Accepts(files) {
 		return false
 	}
 	t.setOver(true)
@@ -43,7 +44,12 @@ func (t *Tile) addDropped() {
 	if len(files) == 0 {
 		return
 	}
-	added, failed, err := t.stack.AddAll(files)
+	t.m.fetchFor(t, t.stack, files, func(got stack.Fetched) { t.add(files, got) })
+}
+
+// add moves shortcuts to the end of the stack, got has those of the public desktop.
+func (t *Tile) add(files []string, got stack.Fetched) {
+	added, failed, err := t.stack.AddAll(files, got)
 	if err != nil {
 		log.Printf("tile %s add: %v", t.stack.ID, err)
 	}

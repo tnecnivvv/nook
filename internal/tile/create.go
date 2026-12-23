@@ -58,12 +58,26 @@ func (m *Manager) addTile(s *stack.Stack, at spot) (*Tile, error) {
 
 // stackOnIcon makes a stack of paths with its tile in the cell of an icon.
 func (m *Manager) stackOnIcon(ic dragIcon, paths []string) {
-	s, added, failed, err := stack.CreateFrom(paths)
+	s, err := stack.Create("")
+	if err != nil {
+		log.Printf("new stack: %v", err)
+		m.notify(noStackText)
+		return
+	}
+	m.fetchFor(nil, s, paths, func(got stack.Fetched) { m.fill(s, ic, paths, got) })
+}
+
+// fill moves paths into the new stack s and shows its tile at an icon.
+// When the admin question was declined everything stays, without a message.
+func (m *Manager) fill(s *stack.Stack, ic dragIcon, paths []string, got stack.Fetched) {
+	added, failed, err := s.Fill(paths, got)
 	if err != nil {
 		log.Printf("new stack: %v", err)
 	}
-	if s == nil {
-		m.notify(strings.TrimSpace(noStackText + "\n" + addReport(nil, failed)))
+	if len(s.Items) == 0 {
+		if err != nil {
+			m.notify(strings.TrimSpace(noStackText + "\n" + addReport(nil, failed)))
+		}
 		return
 	}
 	// explorer shows the icons a moment longer, the tile must not dodge them.

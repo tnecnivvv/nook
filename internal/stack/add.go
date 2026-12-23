@@ -10,9 +10,7 @@ import (
 var (
 	// ErrNotShortcut is returned for anything other than a .lnk or .url file.
 	ErrNotShortcut = errors.New("only .lnk and .url files can go into a stack")
-	// ErrPublicDesktop is returned for shortcuts on the desktop all users share.
-	ErrPublicDesktop = errors.New("shortcuts from the public desktop can't go into a stack yet")
-	// ErrNotDesktop is returned for files that are not on the user's desktop.
+	// ErrNotDesktop is returned for files that are on neither desktop.
 	ErrNotDesktop = errors.New("only shortcuts from the desktop can go into a stack")
 )
 
@@ -41,14 +39,16 @@ func Accepts(paths []string) bool {
 	return err == nil && d.accept(paths)
 }
 
-// AddAll moves shortcuts from the user's desktop to the end of the stack.
+// AddAll moves shortcuts from the desktop to the end of the stack.
+// Those of the public desktop are in got, from Fetch.
 // One that fails stays where it is and is named in failed.
-func (s *Stack) AddAll(paths []string) (added []Added, failed []string, err error) {
+// Note: one whose admin question was declined is in neither list.
+func (s *Stack) AddAll(paths []string, got Fetched) (added []Added, failed []string, err error) {
 	d, err := findDesktops()
 	if err != nil {
 		return nil, paths, err
 	}
-	return s.addAll(paths, d)
+	return s.addAll(paths, d, got)
 }
 
 func (d desktops) accept(paths []string) bool {
@@ -66,11 +66,7 @@ func (d desktops) check(path string) error {
 	if !isShortcut(path) {
 		return ErrNotShortcut
 	}
-	switch dir := filepath.Dir(path); {
-	case sameDir(dir, d.user):
-	case d.public != "" && sameDir(dir, d.public):
-		return ErrPublicDesktop
-	default:
+	if !sameDir(filepath.Dir(path), d.user) && !d.isPublic(path) {
 		return ErrNotDesktop
 	}
 	info, err := os.Lstat(path)
@@ -84,10 +80,13 @@ func (d desktops) check(path string) error {
 }
 
 // addAll is AddAll with d as the desktops.
-func (s *Stack) addAll(paths []string, d desktops) (added []Added, failed []string, err error) {
+func (s *Stack) addAll(paths []string, d desktops, got Fetched) (added []Added, failed []string, err error) {
 	var errs []error
 	for _, p := range paths {
-		name, err := s.add(p, d)
+		name, err := s.add(p, d, got)
+		if errors.Is(err, errDeclined) {
+			continue
+		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", filepath.Base(p), err))
 		}
@@ -102,7 +101,10 @@ func (s *Stack) addAll(paths []string, d desktops) (added []Added, failed []stri
 }
 
 // add moves one shortcut into the stack and returns its name there.
-func (s *Stack) add(path string, d desktops) (string, error) {
+func (s *Stack) add(path string, d desktops, got Fetched) (string, error) {
+	if d.isPublic(path) {
+		return s.addFetched(path, d, got)
+	}
 	if err := d.check(path); err != nil {
 		return "", err
 	}

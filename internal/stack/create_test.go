@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestCreateFrom(t *testing.T) {
+func TestFill(t *testing.T) {
 	tests := []struct {
 		name   string
 		paths  []string
@@ -30,14 +30,18 @@ func TestCreateFrom(t *testing.T) {
 			for _, p := range tt.paths {
 				paths = append(paths, filepath.Join(d.user, p))
 			}
-			s, added, failed, err := createFrom(paths, d)
+			s, err := Create("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			added, failed, err := s.fill(paths, d, nil)
 			if (err != nil) != (tt.failed > 0) || len(failed) != tt.failed || len(added) != len(tt.want) {
 				t.Errorf("added %v, failed %v, %v", added, failed, err)
 			}
-			if (s != nil) != (tt.want != nil) {
-				t.Fatalf("stack %v", s)
+			if s.Gone() != (tt.want == nil) {
+				t.Fatalf("stack holds %v", s.Items)
 			}
-			if s != nil {
+			if !s.Gone() {
 				wantItems(t, s, tt.want...)
 				for i, f := range tt.want {
 					wantFile(t, s.ItemPath(i), f)

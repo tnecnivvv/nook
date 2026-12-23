@@ -10,7 +10,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Drag one shortcut onto another on the desktop to make a stack. It takes the place of the shortcut below. Dragging several at once works too.
 - "New stack" in the tray menu puts an empty stack into the first free spot from the top right of the main screen.
 - An empty stack opens now, so you can give it a name.
-- Drag one or more shortcuts from the desktop onto a stack to add them at the end. The stack grows and gets brighter while you hold them over it. Other files and shortcuts from the public desktop show the forbidden sign.
+- Drag one or more shortcuts from the desktop onto a stack to add them at the end. The stack grows and gets brighter while you hold them over it. Other files show the forbidden sign.
+- Shortcuts from the public desktop can go into a stack too. Windows asks for admin rights first. If you decline, the shortcut stays where it is. Out of the stack it goes to your own desktop, so other users of the PC don't see it anymore.
 
 ### Fixed
 
@@ -26,7 +27,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `tile`: `swell.go` has the growing and `drop.go` moves the shortcuts after Explorer is done with the drop.
 - `tile`: `follow.go` follows a drag over the desktop icons every 15 ms and `overlay.go` puts a glass window over the icon under the mouse, which takes the drop. Both exist only while something is dragged. `gone.go` keeps a new tile in its cell while Explorer still shows the moved icon.
 - `desktop`: `Read` returns the path of every icon too.
-- `stack`: `CreateFrom` makes a stack from several shortcuts and puts them back when less than two could be moved.
+- `stack`: `Fill` moves several shortcuts into a new stack and puts them back when less than two could be moved.
+- `win`: `MoveInto` moves files through `IFileOperation`, which shows the admin question of Windows. It shares its code with `Recycle`.
+- `stack`: `Fetch` moves the shortcuts of the public desktop before `AddAll` and `Fill` add them. It only touches files, so `tile/fetch.go` runs it on another thread and Nook keeps running while the question is open.
 
 ## 0.5.1 - 2026-12-21
 

@@ -216,10 +216,12 @@ const (
 	shcnfPath        = 0x0005
 	shcnfFlushNoWait = 0x3000
 
-	fofSilent           = 0x00000004
-	fofNoConfirmation   = 0x00000010
-	fofNoErrorUI        = 0x00000400
-	fofxRecycleOnDelete = 0x00080000
+	fofSilent               = 0x00000004
+	fofRenameOnCollision    = 0x00000008
+	fofNoConfirmation       = 0x00000010
+	fofNoErrorUI            = 0x00000400
+	fofxShowElevationPrompt = 0x00040000
+	fofxRecycleOnDelete     = 0x00080000
 
 	sFalse = 1
 )

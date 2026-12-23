@@ -64,6 +64,7 @@ func (t *Tile) mouseDown() {
 }
 
 // mouseUp ends a press or a drag; without a drag the popup opens.
+// Note: a tile that waits for the admin question opens no popup.
 func (t *Tile) mouseUp() {
 	if !t.pressed {
 		return
@@ -76,7 +77,7 @@ func (t *Tile) mouseUp() {
 		t.drop()
 	}
 	win.InvalidateRect(t.hwnd)
-	if !dragged {
+	if !dragged && !t.fetching() {
 		t.m.events.Open(t)
 	}
 }

@@ -36,7 +36,7 @@ func TestAccept(t *testing.T) {
 		{"lnk in capitals", steam, nil},
 		{"not a shortcut", filepath.Join(d.user, "notes.txt"), ErrNotShortcut},
 		{"folder", filepath.Join(d.user, "folder.lnk"), ErrNotShortcut},
-		{"public desktop", filepath.Join(d.public, "Raft.url"), ErrPublicDesktop},
+		{"public desktop", filepath.Join(d.public, "Raft.url"), nil},
 		{"other folder", filepath.Join(other, "Raft.url"), ErrNotDesktop},
 		{"missing", filepath.Join(d.user, "gone.lnk"), os.ErrNotExist},
 	}
@@ -60,7 +60,7 @@ func TestAddAll(t *testing.T) {
 	d := testDesktops(t, "Raft.url", "Steam.lnk", "notes.txt")
 	path := func(f string) string { return filepath.Join(d.user, f) }
 	s := newTestStack(t, d.user, "raft.url")
-	added, failed, err := s.addAll([]string{path("Steam.lnk"), path("gone.lnk"), path("notes.txt"), path("Raft.url")}, d)
+	added, failed, err := s.addAll([]string{path("Steam.lnk"), path("gone.lnk"), path("notes.txt"), path("Raft.url")}, d, nil)
 	if !errors.Is(err, os.ErrNotExist) || !errors.Is(err, ErrNotShortcut) {
 		t.Errorf("error = %v", err)
 	}
@@ -87,7 +87,7 @@ func TestAddAll(t *testing.T) {
 func TestAddAllAndBack(t *testing.T) {
 	d := testDesktops(t, "Raft.url")
 	s := newTestStack(t, d.user)
-	if _, _, err := s.addAll([]string{filepath.Join(d.user, "Raft.url")}, d); err != nil {
+	if _, _, err := s.addAll([]string{filepath.Join(d.user, "Raft.url")}, d, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.moveBack(0, d.user); err != nil {
