@@ -12,6 +12,7 @@ import (
 	"nook/internal/dialog"
 	"nook/internal/glass"
 	"nook/internal/glassmenu"
+	"nook/internal/msgwin"
 	"nook/internal/stack"
 	"nook/internal/target"
 	"nook/internal/theme"
@@ -60,8 +61,8 @@ type Popup struct {
 
 	a         Anchor
 	st        state
-	animate   bool      // windows animations are on
-	animating bool      // the message loop steps the zoom
+	animate   bool // windows animations are on
+	animation msgwin.Animation
 	at        time.Time // when the zoom began
 	from      float64   // open level when closing began
 	dark      bool

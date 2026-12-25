@@ -5,8 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- Stacks slide, grow and shrink once per frame of the display. On fast screens it was only about 60 uneven frames per second, and saving the position held up the start. Menus and the dialog fade the same way now.
+
 ### Internal
 
+- `msgwin`: an `Animation` replaces `Animate`, so several can run at the same time. Tiles, the glass over an icon, menus and the dialog use it instead of their own timers.
 - `app`: the crash test skips a case when Go bug 81238 hides the reason of the crash. It happens on some server CPUs and made the CI fail now and then.
 
 ## 0.6.0 - 2026-12-23

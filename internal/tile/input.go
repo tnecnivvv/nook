@@ -120,9 +120,10 @@ func (t *Tile) drop() {
 			t.slide(t.from)
 			return
 		}
-		t.slide(to)
 	}
+	// saved first, writing to the disk would hold up the slide.
 	if err := t.stack.SetPos(toPos(to.X, to.Y, m)); err != nil {
 		log.Printf("tile %s save position: %v", t.stack.ID, err)
 	}
+	t.slide(to)
 }

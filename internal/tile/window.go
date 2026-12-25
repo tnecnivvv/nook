@@ -96,14 +96,6 @@ func tileWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case win.WmCaptureChanged:
 		t.captureLost()
 		return 0
-	case win.WmTimer:
-		switch wParam {
-		case slideTimer:
-			t.step()
-		case swellTimer:
-			t.stepSwell()
-		}
-		return 0
 	case wmDropped:
 		t.addDropped()
 		return 0

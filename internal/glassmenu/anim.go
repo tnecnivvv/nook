@@ -8,13 +8,11 @@ import (
 )
 
 const (
-	timerID       = 1
-	frameMs       = 10
 	openDuration  = 150 * time.Millisecond
 	closeDuration = 100 * time.Millisecond
 )
 
-// startAnimation runs the fade from the current opacity; the timer only runs while it does.
+// startAnimation runs the fade from the current opacity.
 func (m *Menu) startAnimation(s state) {
 	m.state = s
 	m.animFrom = m.opacity
@@ -22,18 +20,11 @@ func (m *Menu) startAnimation(s state) {
 	if s == opening {
 		m.animFrom = 0
 	}
-	if err := win.SetTimer(m.hwnd, timerID, frameMs); err != nil {
-		log.Printf("menu timer: %v", err)
-		if s == closing {
-			m.destroy()
-		} else {
-			m.finishOpening()
-		}
-	}
+	m.anim.Start(m.frame)
 }
 
-// tick advances the animation by the real time passed, so missed ticks do not stretch it.
-func (m *Menu) tick() {
+// frame draws one frame and reports whether more follow.
+func (m *Menu) frame() bool {
 	switch m.state {
 	case opening:
 		p := progress(m.animAt, openDuration)
@@ -43,7 +34,7 @@ func (m *Menu) tick() {
 			log.Printf("menu move: %v", err)
 		}
 		if p >= 1 {
-			m.finishOpening()
+			m.state = open
 		}
 	case closing:
 		p := progress(m.animAt, closeDuration)
@@ -52,12 +43,7 @@ func (m *Menu) tick() {
 			m.destroy()
 		}
 	}
-}
-
-func (m *Menu) finishOpening() {
-	win.KillTimer(m.hwnd, timerID)
-	m.setOpacity(1)
-	m.state = open
+	return m.state == opening || m.state == closing
 }
 
 func (m *Menu) setOpacity(o float64) {

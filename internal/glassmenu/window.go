@@ -85,9 +85,6 @@ func wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case win.WmPaint:
 		m.paint()
 		return 0
-	case win.WmTimer:
-		m.tick()
-		return 0
 	case win.WmActivate:
 		if wParam&0xFFFF == win.WaInactive {
 			m.deactivated(lParam)

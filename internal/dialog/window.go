@@ -7,11 +7,7 @@ import (
 	"nook/internal/win"
 )
 
-const (
-	className = "Nook.Dialog"
-	timerID   = 1
-	frameMs   = 10
-)
+const className = "Nook.Dialog"
 
 var (
 	// current is the dialog the window procedure works on; there is one per process.
@@ -69,9 +65,6 @@ func wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		return 1
 	case win.WmPaint:
 		d.paint()
-		return 0
-	case win.WmTimer:
-		d.tick()
 		return 0
 	case win.WmNcActivate:
 		// always drawn as active, so the acrylic stays while the dialog fades out behind another window.

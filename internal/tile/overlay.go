@@ -10,6 +10,7 @@ import (
 	"nook/internal/drop"
 	"nook/internal/glass"
 	"nook/internal/icon"
+	"nook/internal/msgwin"
 	"nook/internal/win"
 )
 
@@ -22,8 +23,7 @@ const wmOverlayIcons = win.WmApp + 8
 const (
 	followTimer = 1
 	followMs    = 15
-	fadeTimer   = 2
-	endTimer    = 3
+	endTimer    = 2
 	endMs       = 400
 )
 
@@ -61,6 +61,7 @@ type overlay struct {
 	large  *d2d.Bitmap // drawn while it shrinks
 	mini   *d2d.Bitmap // drawn in the first cell at the end
 
+	anim     msgwin.Animation
 	fadeAt   time.Time // zero while the glass is invisible
 	shrinkAt time.Time // zero until the large icon is there
 }
@@ -126,11 +127,8 @@ func (o *overlay) fadeIn(path string) {
 // animate starts the frames, or shows the end when animations are off.
 func (o *overlay) animate() {
 	if win.AnimationsEnabled() {
-		err := win.SetTimer(o.hwnd, fadeTimer, slideFrameMs)
-		if err == nil {
-			return
-		}
-		log.Printf("drag overlay timer: %v", err)
+		o.anim.Start(o.frame)
+		return
 	}
 	o.fadeAt = time.Now().Add(-fadeDuration)
 	if !o.shrinkAt.IsZero() {
@@ -139,14 +137,15 @@ func (o *overlay) animate() {
 	o.frame()
 }
 
-// frame shows the glass and the icon by the real time passed.
-func (o *overlay) frame() {
-	fade, shrink := share(o.fadeAt, fadeDuration), share(o.shrinkAt, shrinkDuration)
-	if fade >= 1 && (shrink >= 1 || o.shrinkAt.IsZero()) {
-		win.KillTimer(o.hwnd, fadeTimer)
+// frame draws one frame of the glass and reports whether more follow.
+func (o *overlay) frame() bool {
+	if o.hwnd == 0 || o.fadeAt.IsZero() {
+		return false
 	}
+	fade, shrink := share(o.fadeAt, fadeDuration), share(o.shrinkAt, shrinkDuration)
 	o.redraw()
 	o.setAlpha(byte(ease(hiddenAlpha, 255, fade)))
+	return fade < 1 || !o.shrinkAt.IsZero() && shrink < 1
 }
 
 // share is the part of d that passed since start, 0 for a zero start.
@@ -236,7 +235,6 @@ func shrinkRect(size int32, p float64) d2d.RectF {
 
 // hide makes the window ready for the next icon.
 func (o *overlay) hide() {
-	win.KillTimer(o.hwnd, fadeTimer)
 	win.ShowWindow(o.hwnd, win.SwHide)
 	o.setAlpha(hiddenAlpha)
 	o.fadeAt, o.shrinkAt, o.path = time.Time{}, time.Time{}, ""
@@ -295,8 +293,6 @@ func overlayWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		switch wParam {
 		case followTimer:
 			o.d.step()
-		case fadeTimer:
-			o.frame()
 		case endTimer:
 			o.d.m.endDrag()
 		}

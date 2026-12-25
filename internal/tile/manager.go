@@ -205,8 +205,12 @@ func (m *Manager) relayout(glide bool) {
 	for i, t := range m.tiles {
 		stacks[i] = t.stack
 	}
-	for i, at := range spots(stacks, mons, m.lay) {
+	places := spots(stacks, mons, m.lay)
+	// all saved first, writing to the disk would hold up the slides.
+	for i, at := range places {
 		savePos(stacks[i], at)
+	}
+	for i, at := range places {
 		t := m.tiles[i]
 		if t.dragging {
 			continue

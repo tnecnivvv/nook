@@ -6,6 +6,7 @@ import (
 
 	"nook/internal/d2d"
 	"nook/internal/drop"
+	"nook/internal/msgwin"
 	"nook/internal/stack"
 	"nook/internal/win"
 )
@@ -37,12 +38,15 @@ type Tile struct {
 	grab     grab      // where the mouse holds the tile while dragging
 	from     win.Point // top left where the drag began
 
+	anim msgwin.Animation // steps the slide and the swell
+
 	sliding   bool      // the tile slides into its cell
 	slideFrom win.Point // top left where the slide began
 	slideTo   win.Point // top left where the slide ends
 	slideAt   time.Time // when the slide began
 
 	over      bool      // shortcuts the stack can take are dragged over the tile
+	swelling  bool      // the tile grows or shrinks
 	swell     int32     // pixels the window is larger now on every side
 	swellFrom int32     // swell where the growing or shrinking began
 	swellAt   time.Time // when it began
@@ -100,7 +104,7 @@ func (t *Tile) dpiChanged(dpi uint32, suggested win.Rect) {
 
 // resize puts the tile at x, y in the size for dpi and the desktop icons.
 func (t *Tile) resize(dpi uint32, x, y int32) {
-	win.KillTimer(t.hwnd, swellTimer)
+	t.swelling = false
 	t.dpi, t.size, t.x, t.y, t.swell = dpi, px(t.m.lay.icon, dpi), x, y, 0
 	t.fit()
 	t.loadIcons()

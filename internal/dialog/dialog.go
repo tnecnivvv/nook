@@ -7,6 +7,7 @@ import (
 
 	"nook/internal/d2d"
 	"nook/internal/glass"
+	"nook/internal/msgwin"
 	"nook/internal/theme"
 	"nook/internal/win"
 )
@@ -50,6 +51,7 @@ type Dialog struct {
 	animate bool
 	l       layout
 	e       float64 // how visible the dialog is, 0 to 1
+	anim    msgwin.Animation
 	from    float64 // e when the animation began
 	at      time.Time
 
@@ -146,7 +148,6 @@ func (d *Dialog) Destroy() {
 		hwnd := d.hwnd
 		// cleared first, so the WM_ACTIVATE that DestroyWindow sends is no longer ours.
 		d.hwnd = 0
-		win.KillTimer(hwnd, timerID)
 		if err := win.DestroyWindow(hwnd); err != nil {
 			log.Printf("dialog destroy: %v", err)
 		}
@@ -221,31 +222,22 @@ func (d *Dialog) height(s string, f *d2d.TextFormat) (float32, error) {
 	return m.Height, err
 }
 
-// start fades in or out from how visible the dialog is now; the timer only runs while it does.
+// start fades in or out from how visible the dialog is now.
 func (d *Dialog) start(s state) {
 	d.st, d.from, d.at = s, d.e, time.Now()
 	if s == opening {
 		d.from, d.e = 0, 0
 	}
-	if err := win.SetTimer(d.hwnd, timerID, frameMs); err != nil {
-		log.Printf("dialog timer: %v", err)
-		if s == closing {
-			d.finish()
-			return
-		}
-		d.st = open
-		d.setVisible(1)
-	}
+	d.anim.Start(d.frame)
 }
 
-// tick advances the fade by the real time passed, so missed ticks do not stretch it.
-func (d *Dialog) tick() {
+// frame draws one frame and reports whether more follow.
+func (d *Dialog) frame() bool {
 	switch d.st {
 	case opening:
 		p := min(float64(time.Since(d.at))/float64(openTime), 1)
 		d.setVisible(1 - (1-p)*(1-p)*(1-p))
 		if p >= 1 {
-			win.KillTimer(d.hwnd, timerID)
 			d.st = open
 		}
 	case closing:
@@ -255,6 +247,7 @@ func (d *Dialog) tick() {
 			d.finish()
 		}
 	}
+	return d.st == opening || d.st == closing
 }
 
 // setVisible fades the window and the veil together.
