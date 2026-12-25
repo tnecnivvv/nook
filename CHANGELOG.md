@@ -3,6 +3,12 @@
 Notable changes to Nook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Internal
+
+- `app`: the crash test skips a case when Go bug 81238 hides the reason of the crash. It happens on some server CPUs and made the CI fail now and then.
+
 ## 0.6.0 - 2026-12-23
 
 ### Added

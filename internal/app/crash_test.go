@@ -13,6 +13,9 @@ import (
 // crashEnv tells the test program to crash in the given way instead of running the tests.
 const crashEnv = "NOOK_TEST_CRASH"
 
+// goStackBug replaces the reason of a crash on some cpus, golang/go#81238.
+const goStackBug = "exception dispatched below goroutine stack bottom"
+
 func TestMain(m *testing.M) {
 	if how := os.Getenv(crashEnv); how != "" {
 		crash(how)
@@ -59,6 +62,9 @@ func TestCrashGoesToLog(t *testing.T) {
 			data, err := os.ReadFile(filepath.Join(dir, "Nook", "debug.log"))
 			if err != nil {
 				t.Fatal(err)
+			}
+			if strings.Contains(string(data), goStackBug) {
+				t.Skip("go bug 81238 hides the reason of the crash")
 			}
 			for _, want := range []string{"before the crash", tt.want, "crash_test.go:"} {
 				if !strings.Contains(string(data), want) {
