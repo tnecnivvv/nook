@@ -26,10 +26,11 @@ const (
 	closing
 )
 
-// Question is what a dialog asks; the other button is always Cancel.
+// Question is what a dialog asks.
 type Question struct {
 	Title, Text string
 	Action      string // text of the button that says yes
+	Cancel      string // text of the button that says no, empty for "Cancel"
 	Danger      bool   // the action destroys something, so its text is red
 	Run         func() // runs after the dialog is gone when the answer was yes
 

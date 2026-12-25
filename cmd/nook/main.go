@@ -46,7 +46,7 @@ func run() int {
 		log.SetOutput(io.Discard)
 	}
 
-	only, err := app.Acquire()
+	release, only, err := app.Acquire()
 	if err != nil {
 		log.Printf("single instance check: %v", err)
 		return 1
@@ -56,9 +56,6 @@ func run() int {
 		return 0
 	}
 	log.Printf("started %s (pid %d)", app.Version, os.Getpid())
-	if windows.GetCurrentProcessToken().IsElevated() {
-		log.Print("running as administrator, windows blocks drops from explorer")
-	}
 	// shell objects and drops on tiles need com on this thread.
 	if err := com.InitOle(); err != nil {
 		log.Printf("com: %v", err)
@@ -117,6 +114,7 @@ func run() int {
 		log.Printf("tray add: %v", err)
 		return 1
 	}
+	restart := false
 	// without tiles nook keeps running, so it can still be quit from the tray.
 	if tiles, err = tile.New(w.HWnd, w.Instance, stacks, t.Notify, tileEvents{&pop, t.Notify}); err != nil {
 		log.Printf("tiles: %v", err)
@@ -125,6 +123,7 @@ func run() int {
 		if pop, err = popup.New(w.HWnd, w.Instance, factory, write, tiles.Dialog()); err != nil {
 			log.Printf("popup: %v", err)
 		}
+		warnAdmin(tiles.Dialog(), func() { restart = true; quit() })
 	}
 
 	code, err := msgwin.Run()
@@ -132,6 +131,9 @@ func run() int {
 		log.Printf("message loop: %v", err)
 	}
 	log.Print("stopped")
+	if restart {
+		relaunch(release)
+	}
 	return code
 }
 
@@ -161,7 +163,7 @@ func runUninstall() int {
 		return notRemoved()
 	}
 	// holding the mutex keeps a new nook from starting while shortcuts move.
-	only, err := app.Acquire()
+	_, only, err := app.Acquire()
 	if err != nil || !only {
 		return notRemoved()
 	}

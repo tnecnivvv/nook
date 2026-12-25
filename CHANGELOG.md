@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- Nook tells you at the start when it runs as administrator. "Restart" starts it again without admin rights. As administrator Windows blocks dropping shortcuts on a stack, and everything opened from a stack runs as administrator too.
+
 ### Fixed
 
 - Stacks slide, grow and shrink once per frame of the display. On fast screens it was only about 60 uneven frames per second, and saving the position held up the start. Menus and the dialog fade the same way now.
@@ -12,6 +16,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Internal
 
 - `msgwin`: an `Animation` replaces `Animate`, so several can run at the same time. Tiles, the glass over an icon, menus and the dialog use it instead of their own timers.
+- `desktop`: `Launch` lets Explorer open a file, so it runs with the rights of Explorer. `app` compares both rights, and `Acquire` returns a function that lets go of the single instance before the restart.
+- `dialog`: a question can name its second button.
 - `app`: the crash test skips a case when Go bug 81238 hides the reason of the crash. It happens on some server CPUs and made the CI fail now and then.
 
 ## 0.6.0 - 2026-12-23
