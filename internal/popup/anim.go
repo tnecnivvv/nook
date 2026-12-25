@@ -3,7 +3,6 @@ package popup
 import (
 	"time"
 
-	"nook/internal/msgwin"
 	"nook/internal/win"
 )
 
@@ -18,10 +17,7 @@ func (p *Popup) start(s state) {
 
 // run lets the message loop call step once per display frame until nothing moves any more.
 func (p *Popup) run() {
-	if !p.animating {
-		p.animating = true
-		msgwin.Animate(p.step)
-	}
+	p.animation.Start(p.step)
 }
 
 // step draws one frame of the zoom or of the entries gliding together and reports whether more follow; a finished closing destroys the popup.
@@ -37,8 +33,7 @@ func (p *Popup) step() bool {
 			win.InvalidateRect(p.panel)
 			win.UpdateWindow(p.panel)
 		}
-		p.animating = p.glide != nil
-		return p.animating
+		return p.glide != nil
 	case opening:
 		p.e = openLevel(progress(p.at, now, openTime))
 		if p.e >= 1 {
@@ -47,20 +42,14 @@ func (p *Popup) step() bool {
 	case closing:
 		p.e = closeLevel(progress(p.at, now, closeTime), p.from)
 		if p.e <= 0 {
-			p.animating = false
 			p.destroy()
 			return false
 		}
 	default:
-		p.animating = false
 		return false
 	}
 	p.redraw()
-	if p.st == open {
-		p.animating = false
-		return false
-	}
-	return true
+	return p.st != open
 }
 
 // redraw sets the veil and paints the panel right away, so a frame is done before the wait for the display.

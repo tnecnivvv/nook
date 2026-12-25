@@ -22,11 +22,7 @@ type Window struct {
 // fallbackFrame is the wait between frames when dwm cannot be asked for the next one.
 const fallbackFrame = 16 * time.Millisecond
 
-var (
-	handler Handler
-	// frame draws one frame of a running animation and reports whether more follow.
-	frame func() bool
-)
+var handler Handler
 
 // New creates the hidden window; it is a normal top-level window, never shown, so it still gets broadcasts like TaskbarCreated.
 func New(class string, h Handler) (*Window, error) {
@@ -55,20 +51,13 @@ func (w *Window) Close() error {
 	return win.DestroyWindow(w.HWnd)
 }
 
-// Animate makes Run call f once per frame of the display until f returns false, handling all waiting messages between frames; a later call replaces f.
-func Animate(f func() bool) {
-	frame = f
-}
-
-// Run pumps messages until the window is destroyed and returns the exit code; while an animation runs it steps it once per display frame instead of waiting for messages.
+// Run pumps messages until the window is destroyed and returns the exit code.
+// While animations run it steps them once per display frame.
 func Run() (int, error) {
 	var m win.Msg
 	for {
-		if frame != nil {
-			if !frame() {
-				frame = nil
-				continue
-			}
+		if len(running) > 0 {
+			running.step()
 			for win.PeekMessage(&m) {
 				if m.Message == win.WmQuit {
 					return int(m.WParam), nil

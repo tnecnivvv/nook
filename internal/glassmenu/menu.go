@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"nook/internal/d2d"
+	"nook/internal/msgwin"
 	"nook/internal/theme"
 	"nook/internal/win"
 )
@@ -50,6 +51,7 @@ type Menu struct {
 	x, y     int32 // final window position in pixels
 	w, h     int32 // window size in pixels
 	opacity  float64
+	anim     msgwin.Animation
 	animFrom float64
 	animAt   time.Time
 	openedAt time.Time
@@ -226,7 +228,6 @@ func (m *Menu) destroy() {
 		// cleared first, so the WM_ACTIVATE that DestroyWindow sends is no longer ours.
 		m.hwnd = 0
 		delete(menus, hwnd)
-		win.KillTimer(hwnd, timerID)
 		if err := win.DestroyWindow(hwnd); err != nil {
 			log.Printf("menu destroy: %v", err)
 		}

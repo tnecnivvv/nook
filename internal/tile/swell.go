@@ -1,15 +1,11 @@
 package tile
 
 import (
-	"log"
 	"math"
 	"time"
 
 	"nook/internal/win"
 )
-
-// swellTimer runs on the tile window while the tile grows or shrinks.
-const swellTimer = 2
 
 // swellShare is how much a tile grows on every side, a fifth in all.
 const swellShare = 0.1
@@ -22,22 +18,21 @@ func (t *Tile) setOver(on bool) {
 	t.over = on
 	win.InvalidateRect(t.hwnd)
 	t.swellFrom, t.swellAt = t.swell, time.Now()
-	if win.AnimationsEnabled() {
-		err := win.SetTimer(t.hwnd, swellTimer, slideFrameMs)
-		if err == nil {
-			return
-		}
-		log.Printf("tile %s swell timer: %v", t.stack.ID, err)
+	t.swelling = win.AnimationsEnabled()
+	if t.swelling {
+		t.anim.Start(t.frame)
+		return
 	}
 	t.setSwell(swellEnd(t.size, on))
 }
 
 // stepSwell sizes the tile by the real time passed.
 func (t *Tile) stepSwell() {
-	p := min(float64(time.Since(t.swellAt))/float64(slideDuration), 1)
-	if p >= 1 {
-		win.KillTimer(t.hwnd, swellTimer)
+	if !t.swelling {
+		return
 	}
+	p := min(float64(time.Since(t.swellAt))/float64(slideDuration), 1)
+	t.swelling = p < 1
 	t.setSwell(ease(t.swellFrom, swellEnd(t.size, t.over), p))
 }
 

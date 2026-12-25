@@ -1,19 +1,14 @@
 package tile
 
 import (
-	"log"
 	"math"
 	"time"
 
 	"nook/internal/win"
 )
 
-// the slide into a grid cell; the timer belongs to the tile window.
-const (
-	slideTimer    = 1
-	slideFrameMs  = 10
-	slideDuration = 150 * time.Millisecond
-)
+// slideDuration is how long a tile slides, grows or shrinks.
+const slideDuration = 150 * time.Millisecond
 
 // slide moves the tile to its top left at to, at once without animations.
 func (t *Tile) slide(to win.Point) {
@@ -24,14 +19,21 @@ func (t *Tile) slide(to win.Point) {
 		return
 	}
 	t.slideFrom, t.slideTo, t.slideAt, t.sliding = from, to, time.Now(), true
-	if err := win.SetTimer(t.hwnd, slideTimer, slideFrameMs); err != nil {
-		log.Printf("tile %s slide timer: %v", t.stack.ID, err)
-		t.endSlide()
-	}
+	t.anim.Start(t.frame)
 }
 
-// step moves the tile along its slide by the real time passed.
-func (t *Tile) step() {
+// frame draws one frame and reports whether more follow.
+func (t *Tile) frame() bool {
+	if t.hwnd == 0 {
+		return false
+	}
+	t.stepSlide()
+	t.stepSwell()
+	return t.sliding || t.swelling
+}
+
+// stepSlide moves the tile along its slide by the real time passed.
+func (t *Tile) stepSlide() {
 	if !t.sliding {
 		return
 	}
@@ -50,7 +52,6 @@ func (t *Tile) endSlide() {
 		return
 	}
 	t.sliding = false
-	win.KillTimer(t.hwnd, slideTimer)
 	t.move(t.slideTo.X, t.slideTo.Y)
 }
 

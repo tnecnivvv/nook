@@ -57,6 +57,10 @@ func (d *Dialog) paint() {
 	if d.q.Danger {
 		action = p.danger
 	}
+	no := d.q.Cancel
+	if no == "" {
+		no = "Cancel"
+	}
 	t := d.gfx.target
 	t.BeginDraw()
 	t.Clear(p.tint)
@@ -64,7 +68,7 @@ func (d *Dialog) paint() {
 	for _, e := range []error{
 		t.DrawText(d.q.Text, d.gfx.text, d.l.textRect(), p.text),
 		d.paintButton(actionButton, d.q.Action, action, p),
-		d.paintButton(cancelButton, "Cancel", p.text, p),
+		d.paintButton(cancelButton, no, p.text, p),
 		t.EndDraw(),
 	} {
 		if err == nil {

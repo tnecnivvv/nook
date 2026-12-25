@@ -35,8 +35,18 @@ var (
 	iidFolderView2     = windows.GUID{Data1: 0x1af3a467, Data2: 0x214f, Data3: 0x4298, Data4: [8]byte{0x90, 0x8e, 0x06, 0xb0, 0x3e, 0x0b, 0x39, 0xf9}}
 )
 
-// open connects to the view of the desktop icons: shell windows, desktop browser, active shell view, IFolderView2.
+// open returns the IFolderView2 of the desktop icons.
 func open() (*com.Object, error) {
+	view, err := shellView()
+	if err != nil {
+		return nil, err
+	}
+	defer view.Release()
+	return view.Query(&iidFolderView2)
+}
+
+// shellView returns the IShellView of the desktop inside explorer.
+func shellView() (*com.Object, error) {
 	sw, err := com.Create(&clsidShellWindows, &iidShellWindows)
 	if err != nil {
 		return nil, err
@@ -72,8 +82,7 @@ func open() (*com.Object, error) {
 	if err := com.Check("QueryActiveShellView", hr); err != nil {
 		return nil, err
 	}
-	defer view.Release()
-	return view.Query(&iidFolderView2)
+	return view, nil
 }
 
 // ListView returns explorer's list window with the desktop icons, or 0 when there is none: it lies in SHELLDLL_DefView under the shell window, or under a WorkerW window once windows moved it there.
