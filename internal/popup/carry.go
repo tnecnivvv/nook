@@ -1,0 +1,221 @@
+package popup
+
+import (
+	"log"
+	"slices"
+	"time"
+
+	"nook/internal/drop"
+	"nook/internal/msgwin"
+	"nook/internal/win"
+)
+
+// wmPickUp tells the hidden window that a pressed entry gets dragged.
+const wmPickUp = win.WmApp + 11
+
+// carryScale is how much larger the icon at the mouse is.
+const carryScale = 1.15
+
+// carry is an entry that hangs at the mouse.
+type carry struct {
+	file   string
+	entry  int       // its index in the stack, which changes only at the end
+	seat   int       // the place kept free for it
+	gx, gy float32   // where the mouse holds it, from the top left of its cell
+	last   time.Time // when the last frame was drawn
+}
+
+// seatOf returns the place of entry i while entry held gets the place seat.
+func seatOf(i, held, seat int) int {
+	if i == held {
+		return seat
+	}
+	if i > held {
+		i--
+	}
+	if i >= seat {
+		i++
+	}
+	return i
+}
+
+// moveTo moves element i of s to place to.
+func moveTo[T any](s []T, i, to int) []T {
+	v := s[i]
+	return slices.Insert(slices.Delete(s, i, i+1), to, v)
+}
+
+// DragEnter lets the panel take its own entry, so no forbidden sign shows.
+func (c *carry) DragEnter(files []string) bool { return true }
+
+// DragLeave does nothing, [Popup.follow] looks where the mouse is.
+func (c *carry) DragLeave() {}
+
+// Dropped never runs, [drop.Out] cancels every drag for windows.
+func (c *carry) Dropped(files []string) {}
+
+// pastDrag reports whether the mouse left the spot where the button went down.
+func (p *Popup) pastDrag(lParam uintptr) bool {
+	dx := int32(int16(lParam&0xFFFF)) - int32(int16(p.down&0xFFFF))
+	dy := int32(int16(lParam>>16&0xFFFF)) - int32(int16(p.down>>16&0xFFFF))
+	return max(dx, -dx) > win.GetSystemMetricsForDpi(win.SmCxDrag, p.dpi) || max(dy, -dy) > win.GetSystemMetricsForDpi(win.SmCyDrag, p.dpi)
+}
+
+// askPickUp has the hidden window start the drag of the pressed entry.
+// From the panel's own procedure the panel could not close during the drag.
+func (p *Popup) askPickUp() {
+	p.picked, p.pressed = p.pressed, -1
+	if err := win.PostMessage(p.host, wmPickUp, 0, 0); err != nil {
+		log.Printf("popup drag: %v", err)
+	}
+}
+
+// pickUp drags an entry until the button is let go.
+// Note: the popup can close meanwhile, also for good.
+func (p *Popup) pickUp() {
+	i := p.picked
+	p.picked = -1
+	if i < 0 || p.st != open || p.out || !win.LeftButtonDown() {
+		return
+	}
+	x, y := p.point(p.down)
+	y += p.scroll
+	cx, cy := p.g.cell(i)
+	c := &carry{file: p.a.Stack().Items[i].File, entry: i, seat: i, gx: x - cx, gy: y - cy, last: time.Now()}
+	path, pic, panel := p.a.Stack().ItemPath(i), p.picture(i, x, y), p.panel
+	p.hideTip()
+	p.hover, p.tracking, p.barWide = -1, false, false
+	p.carry, p.out = c, true
+	if err := drop.Register(panel, c); err != nil {
+		log.Printf("popup drag: %v", err)
+	}
+	p.following.Start(p.follow)
+	win.InvalidateRect(panel)
+	var at win.Point
+	var ok bool
+	var err error
+	msgwin.Nested(func() { at, ok, err = drop.Out(path, pic) })
+	if err != nil {
+		log.Printf("popup drag %s: %v", c.file, err)
+	}
+	p.out = false
+	if p.carry == c {
+		drop.Revoke(panel)
+		p.putDown(at, ok)
+		if win.RightButtonDown() {
+			p.eatRight = true
+			win.SetCapture(panel)
+		}
+	}
+	if then := p.after; then != nil {
+		p.after = nil
+		then()
+	}
+}
+
+// StopDrag cancels a running drag and calls then once it is over.
+// It reports false without a drag, also for a nil popup.
+func (p *Popup) StopDrag(then func()) bool {
+	if p == nil || !p.out {
+		return false
+	}
+	p.after = then
+	drop.Cancel()
+	return true
+}
+
+// picture is the icon of entry i for the mouse, held at a content point in dip.
+// It is nil while the icon still loads.
+func (p *Popup) picture(i int, x, y float32) *drop.Picture {
+	s := p.a.Stack()
+	img := p.icons.get(iconKey{stack: s.ID, file: s.Items[i].File, size: p.iconSize})
+	if img == nil {
+		return nil
+	}
+	size, r := px(iconSize*carryScale, p.dpi), p.g.icon(i)
+	hold := func(v float32) int32 { return max(0, min(px(v*carryScale, p.dpi), size-1)) }
+	return drop.NewPicture(img, int(size), win.Point{X: hold(x - r.Left), Y: hold(y - r.Top)})
+}
+
+// local turns a screen point into dip in the panel.
+func (p *Popup) local(at win.Point) (x, y float32) {
+	s := float32(p.dpi) / 96
+	return float32(at.X-p.x) / s, float32(at.Y-p.y) / s
+}
+
+// seatAt returns the place a carried entry gets at a panel point in dip.
+// Outside the panel that is its old one.
+func (p *Popup) seatAt(x, y float32) int {
+	if x < 0 || y < 0 || x >= p.w || y >= p.h {
+		return p.carry.entry
+	}
+	return p.g.seat(x, y, p.scroll)
+}
+
+// follow scrolls and makes room for the carried entry, once per frame.
+func (p *Popup) follow() bool {
+	c := p.carry
+	if c == nil {
+		return false
+	}
+	now := time.Now()
+	passed := now.Sub(c.last)
+	c.last = now
+	at, err := win.GetCursorPos()
+	if err != nil {
+		return true
+	}
+	x, y := p.local(at)
+	if x >= 0 && x < p.w && y >= 0 && y < p.h {
+		p.setScroll(edgeScroll(p.g, p.scroll, y, passed))
+	}
+	if seat := p.seatAt(x, y); seat != c.seat {
+		from := p.spots()
+		c.seat = seat
+		p.glideFrom(from)
+	}
+	return true
+}
+
+// putDown ends the carry and keeps the new order if the button was let go.
+// The entry glides from the mouse into its place.
+func (p *Popup) putDown(at win.Point, ok bool) {
+	c := p.carry
+	if !ok {
+		var err error
+		if at, err = win.GetCursorPos(); err != nil {
+			log.Printf("popup drag: %v", err)
+		}
+	}
+	x, y := p.local(at)
+	from, to := p.spots(), c.entry
+	from[c.entry] = spot{x - c.gx, y - c.gy + p.scroll}
+	if ok {
+		to = p.seatAt(x, y)
+	}
+	p.carry = nil
+	if to != c.entry && p.indexOf(c.file) == c.entry {
+		if err := p.a.Stack().Move(c.entry, to); err != nil {
+			log.Printf("popup order: %v", err)
+		} else {
+			p.moveEntry(c.entry, to)
+			from = moveTo(from, c.entry, to)
+			p.a.Refresh()
+		}
+	}
+	p.glideFrom(from)
+}
+
+// moveEntry moves entry i of the panel to place to, like in the stack.
+func (p *Popup) moveEntry(i, to int) {
+	p.hideHint()
+	p.names = moveTo(p.names, i, to)
+	p.lines = moveTo(p.lines, i, to)
+	p.cut = moveTo(p.cut, i, to)
+	p.states = moveTo(p.states, i, to)
+	p.gfx.icons = moveTo(p.gfx.icons, i, to)
+	if p.focus >= 0 {
+		p.focus = seatOf(p.focus, i, to)
+	}
+	p.renewSheet()
+}

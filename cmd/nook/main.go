@@ -93,6 +93,10 @@ func run() int {
 		return 1
 	}
 	quit = func() {
+		// a drag still runs below this call, so it has to end first.
+		if pop.StopDrag(quit) {
+			return
+		}
 		pop.Destroy()
 		pop = nil
 		tiles.Close()

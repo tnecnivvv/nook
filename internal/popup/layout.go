@@ -216,6 +216,15 @@ func (g grid) at(x, y, scroll float32) int {
 	return -1
 }
 
+// seat returns the place closest to a panel point in dip.
+func (g grid) seat(x, y, scroll float32) int {
+	c := g.content()
+	y = max(c.Top, min(y, c.Bottom-1)) + scroll
+	col := max(0, min(int((x-padX)/colW), g.cols-1))
+	row := int((y - g.slot(0).Top) / rowH)
+	return min(row*g.cols+col, g.n-1)
+}
+
 // maxScroll is how far the content scrolls, 0 when all rows are shown.
 func (g grid) maxScroll() float32 {
 	return float32(max(g.rows-g.shown, 0)) * rowH

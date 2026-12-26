@@ -60,6 +60,23 @@ func BitmapPixels(bmp uintptr, width, height int, pix []byte) error {
 	return nil
 }
 
+// NewBitmap makes a bitmap of w x h pixels from 32 bit bgra, top row first.
+// Free it with [DeleteObject].
+func NewBitmap(w, h int, pix []byte) (uintptr, error) {
+	if w <= 0 || h <= 0 || len(pix) != w*h*4 {
+		return 0, errors.New("pixels do not match the bitmap size")
+	}
+	bi := bitmapInfo{Width: int32(w), Height: -int32(h), Planes: 1, BitCount: 32}
+	bi.Size = uint32(unsafe.Offsetof(bi.Colors))
+	var bits unsafe.Pointer
+	bmp, _, err := procCreateDIBSection.Call(0, uintptr(unsafe.Pointer(&bi)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	if bmp == 0 {
+		return 0, err
+	}
+	copy(unsafe.Slice((*byte)(bits), len(pix)), pix)
+	return bmp, nil
+}
+
 // DeleteObject frees a gdi object such as a bitmap.
 func DeleteObject(obj uintptr) {
 	_, _, _ = procDeleteObject.Call(obj)

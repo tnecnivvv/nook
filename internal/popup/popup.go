@@ -10,6 +10,7 @@ import (
 
 	"nook/internal/d2d"
 	"nook/internal/dialog"
+	"nook/internal/drop"
 	"nook/internal/glass"
 	"nook/internal/glassmenu"
 	"nook/internal/msgwin"
@@ -97,6 +98,14 @@ type Popup struct {
 	dragging bool    // the scroll bar's thumb is held
 	dragY    float32 // where the thumb was grabbed, in dip
 	dragFrom float32 // content offset when the thumb was grabbed
+
+	down      uintptr // where an entry was pressed, packed like lParam
+	picked    int     // entry that waits for wmPickUp, or -1
+	carry     *carry  // nil while no entry hangs at the mouse
+	following msgwin.Animation
+	out       bool   // windows runs the drag
+	after     func() // runs when the drag is over, or nil
+	eatRight  bool   // letting go of the right button opens no menu
 
 	panel uintptr
 	veil  *glass.Veil
@@ -222,6 +231,9 @@ func (p *Popup) Close() {
 	p.finishEdit(true)
 	p.hideTip()
 	p.closeMenu()
+	if p.carry != nil {
+		drop.Cancel()
+	}
 	if !p.animate {
 		p.destroy()
 		return
@@ -253,6 +265,9 @@ func (p *Popup) Handle(msg uint32, wParam, lParam uintptr) bool {
 		return true
 	case wmLaunched:
 		p.launchDone()
+		return true
+	case wmPickUp:
+		p.pickUp()
 		return true
 	case p.taskbarCreated, win.WmDisplayChange:
 		p.destroy()
@@ -302,6 +317,7 @@ func (p *Popup) open(a Anchor) error {
 	p.hover, p.pressed, p.focus, p.keys, p.tracking, p.hint, p.lost = -1, -1, -1, false, false, -1, false
 	p.marked, p.asking = -1, false
 	p.barOn, p.barWide, p.dragging = false, false, false
+	p.picked, p.eatRight = -1, false
 	p.iconSize = int(px(iconSize, dpi))
 	p.icons.prune(s, p.iconSize)
 	p.icons.want(s, p.iconSize)
@@ -381,6 +397,11 @@ func (p *Popup) destroy() {
 	p.hideTip()
 	p.closeMenu()
 	p.glide = nil
+	if p.carry != nil {
+		drop.Cancel()
+		drop.Revoke(p.panel)
+		p.carry = nil
+	}
 	if p.gfx != nil {
 		for _, b := range p.gfx.icons {
 			b.Release()

@@ -1,18 +1,19 @@
 package popup
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
 
-func TestGlideOffset(t *testing.T) {
+func TestGlideAfterRemoval(t *testing.T) {
 	tests := []struct {
 		name     string
 		n        int // entries before the removal
 		gone, i  int
-		scrolled float32
+		scrolled float32 // how far the lost row scrolled the content back
 		p        float64
-		dx, dy   float32
+		dx, dy   float32 // distance from the new place
 	}{
 		{"entry before the removed one stays", 7, 3, 2, 0, 0, 0, 0},
 		{"next entry starts one column to the right", 7, 3, 3, 0, 0, 100, 0},
@@ -24,9 +25,16 @@ func TestGlideOffset(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := glide{gone: tt.gone, scrolled: tt.scrolled, p: tt.p}
-			if dx, dy := m.offset(newGrid(tt.n).without(), tt.i); dx != tt.dx || dy != tt.dy {
-				t.Errorf("offset = %v, %v, want %v, %v", dx, dy, tt.dx, tt.dy)
+			p := &Popup{g: newGrid(tt.n)}
+			from := slices.Delete(p.spots(), tt.gone, tt.gone+1)
+			for i := range from {
+				from[i].y -= tt.scrolled
+			}
+			p.g = p.g.without()
+			p.glide = &glide{from: from, p: tt.p}
+			x, y := p.g.cell(tt.i)
+			if at := p.spot(tt.i); at != (spot{x + tt.dx, y + tt.dy}) {
+				t.Errorf("seen at %v, want %v, %v away from %v, %v", at, tt.dx, tt.dy, x, y)
 			}
 		})
 	}

@@ -7,18 +7,21 @@ import (
 	"nook/internal/win"
 )
 
-// glideTime is how long the entries take into their new places after one was removed.
+// glideTime is how long the entries take into their new places.
 const glideTime = 150 * time.Millisecond
 
-// glide moves the entries from the places they had before one was removed into the ones they have now.
+// spot is the top left of an entry in the unscrolled content, in dip.
+type spot struct{ x, y float32 }
+
+// glide moves the entries from where they were seen into their places.
 type glide struct {
-	gone     int       // index of the removed entry
-	scrolled float32   // how far the content was scrolled back because a row went away, in dip
-	at       time.Time // when the first frame was drawn
-	p        float64   // progress, 0 to 1
+	from []spot
+	at   time.Time // when the first frame was drawn
+	p    float64   // progress, 0 to 1
 }
 
-// step advances the glide to now and reports whether it goes on; the clock starts with the first step, because nook waits for explorer right after a removal.
+// step advances the glide to now and reports whether it goes on.
+// The clock starts with the first step, nook can wait for explorer before it.
 func (m *glide) step(now time.Time) bool {
 	if m.at.IsZero() {
 		m.at = now
@@ -27,16 +30,42 @@ func (m *glide) step(now time.Time) bool {
 	return m.p < 1
 }
 
-// offset returns how far entry i of the grid without the removed entry still is from its place, in dip.
-func (m *glide) offset(g grid, i int) (dx, dy float32) {
-	was := i
-	if i >= m.gone {
-		was++
-	}
-	x, y := g.cell(i)
-	ox, oy := g.cell(was)
+// spot returns where entry i is seen on its way to the place to.
+func (m *glide) spot(i int, to spot) spot {
 	left := float32(1 - openLevel(m.p))
-	return (ox - x) * left, (oy - y - m.scrolled) * left
+	return spot{to.x + (m.from[i].x-to.x)*left, to.y + (m.from[i].y-to.y)*left}
+}
+
+// spot returns where entry i is seen now.
+func (p *Popup) spot(i int) spot {
+	at := i
+	if p.carry != nil {
+		at = seatOf(i, p.carry.entry, p.carry.seat)
+	}
+	x, y := p.g.cell(at)
+	if p.glide != nil {
+		return p.glide.spot(i, spot{x, y})
+	}
+	return spot{x, y}
+}
+
+// spots returns where all entries are seen now.
+func (p *Popup) spots() []spot {
+	all := make([]spot, p.g.n)
+	for i := range all {
+		all[i] = p.spot(i)
+	}
+	return all
+}
+
+// glideFrom moves the entries from the given spots into their places.
+func (p *Popup) glideFrom(from []spot) {
+	p.glide = nil
+	if p.animate {
+		p.glide = &glide{from: from}
+		p.run()
+	}
+	win.InvalidateRect(p.panel)
 }
 
 // focusAfter returns the entry that has the keyboard focus after entry gone was removed and n are left: the same one, or the one that moved into the place of the removed one.
@@ -56,6 +85,7 @@ func (p *Popup) dropEntry(i int) {
 	}
 	p.hideHint()
 	p.hideTip()
+	from := slices.Delete(p.spots(), i, i+1)
 	p.names = slices.Delete(p.names, i, i+1)
 	p.lines = slices.Delete(p.lines, i, i+1)
 	p.cut = slices.Delete(p.cut, i, i+1)
@@ -77,9 +107,8 @@ func (p *Popup) dropEntry(i int) {
 		p.hover = p.hit(p.mouse)
 		p.hoverChanged()
 	}
-	if p.animate {
-		p.glide = &glide{gone: i, scrolled: before - p.scroll}
-		p.run()
+	for j := range from {
+		from[j].y += p.scroll - before
 	}
-	win.InvalidateRect(p.panel)
+	p.glideFrom(from)
 }

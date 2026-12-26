@@ -39,9 +39,9 @@ func (p *Popup) renewSheet() {
 	}
 }
 
-// fillSheet draws the missing entries from to to-1 into the picture.
+// fillSheet draws the missing entries from to to-1 in sight into the picture.
 // Note: when that fails, every frame draws the entries themselves.
-func (p *Popup) fillSheet(from, to int, pal palette) {
+func (p *Popup) fillSheet(from, to int, scroll float32, pal palette) {
 	s := p.gfx.sheet
 	if s == nil {
 		return
@@ -49,7 +49,7 @@ func (p *Popup) fillSheet(from, to int, pal palette) {
 	var err error
 	begun := false
 	for i := from; i < to; i++ {
-		if s.drawn[i] {
+		if s.drawn[i] || !p.inSight(i, scroll) {
 			continue
 		}
 		if !begun {

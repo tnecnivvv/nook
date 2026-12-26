@@ -12,13 +12,18 @@ const (
 )
 
 // LeftButtonDown reports whether the main mouse button is held down now.
-// Windows counts the real buttons, so swapped ones are swapped back.
-func LeftButtonDown() bool {
-	vk := vkLButton
+func LeftButtonDown() bool { return buttonDown(vkLButton, vkRButton) }
+
+// RightButtonDown reports whether the other mouse button is held down now.
+func RightButtonDown() bool { return buttonDown(vkRButton, vkLButton) }
+
+// buttonDown reports whether button vk is held down.
+// Windows counts the real buttons, so with swapped ones it asks for the other.
+func buttonDown(vk, swapped uintptr) bool {
 	if GetSystemMetricsForDpi(smSwapButton, 96) != 0 {
-		vk = vkRButton
+		vk = swapped
 	}
-	r, _, _ := procGetAsyncKeyState.Call(uintptr(vk))
+	r, _, _ := procGetAsyncKeyState.Call(vk)
 	return int16(r) < 0
 }
 
