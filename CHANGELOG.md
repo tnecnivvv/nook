@@ -3,6 +3,12 @@
 Notable changes to Nook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- The issue forms ask for a summary, steps to reproduce, and expected and actual behavior. All fields are required, so a report has everything needed to look into it.
+
 ## 0.6.1 - 2026-12-25
 
 ### Added

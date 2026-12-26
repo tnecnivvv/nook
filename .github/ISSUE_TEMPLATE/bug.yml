@@ -3,32 +3,49 @@ description: Something doesn't work right
 labels: [bug]
 body:
   - type: textarea
-    id: what
+    id: summary
     attributes:
-      label: What happened
-      description: What you did, what you expected and what Nook did instead.
+      label: Summary
+      description: What goes wrong, and what does it affect?
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps
+      label: Steps to reproduce
+      description: How can someone else see it? If you're not sure, describe what you did before it happened.
       placeholder: |
         1.
         2.
         3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happens instead? Add a screenshot, and the cause or a possible fix if you know it.
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
       label: Nook version
       description: It's in the name of the exe.
-      placeholder: 0.3.0
+      placeholder: 0.6.1
     validations:
       required: true
   - type: input
     id: windows
     attributes:
-      label: Windows build
+      label: Windows version
       description: Run winver to see it.
       placeholder: 24H2, build 26100.4652
     validations:
