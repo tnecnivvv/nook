@@ -3,9 +3,23 @@ description: An idea for Nook
 labels: [enhancement]
 body:
   - type: textarea
-    id: idea
+    id: problem
     attributes:
-      label: Idea
-      description: What should Nook do, and when would you use it?
+      label: Problem
+      description: What is difficult or impossible today?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: What should Nook do instead?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example
+      description: When would you use it? Describe one situation.
     validations:
       required: true
