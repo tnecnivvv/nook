@@ -8,7 +8,7 @@ import (
 	"nook/internal/win"
 )
 
-// Back is a shortcut that went back to where it came from.
+// Back is a shortcut that left its stack.
 type Back struct {
 	File string // its name in the stack
 	Path string // where it is now, under another name if the old one was taken

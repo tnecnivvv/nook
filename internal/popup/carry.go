@@ -123,10 +123,10 @@ func (p *Popup) pickUp() {
 	}
 	p.following.Start(p.follow)
 	win.InvalidateRect(panel)
-	var at win.Point
+	var r drop.Release
 	var ok bool
 	var err error
-	msgwin.Nested(func() { at, ok, err = drop.Out(path, pic) })
+	msgwin.Nested(func() { r, ok, err = drop.Out(path, pic) })
 	if err != nil {
 		log.Printf("popup drag %s: %v", c.file, err)
 	}
@@ -134,12 +134,12 @@ func (p *Popup) pickUp() {
 	if p.carry == c {
 		drop.Revoke(panel)
 	}
-	if ok && !(p.shows(c) && p.inPanel(at)) {
-		a.DropOut(file, at, c.center(at), func() { p.wentOut(c) })
+	if ok && !(p.shows(c) && p.inPanel(r.At)) {
+		a.DropOut(file, r, c.center(r.At), func() { p.wentOut(c) })
 	}
 	if p.shows(c) {
 		p.veil.SetThrough(false)
-		p.putDown(at, ok)
+		p.putDown(r.At, ok)
 	}
 	if win.RightButtonDown() {
 		p.eatRight = true

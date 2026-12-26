@@ -36,8 +36,9 @@ type Anchor interface {
 	// MoveOut shows the place for an icon centered at center, outside the panel.
 	MoveOut(mouse, center win.Point)
 	StayIn() // hides that place while the icon is over the panel
-	// DropOut puts an entry there and reports whether it left the stack.
-	DropOut(file string, mouse, center win.Point, taken func()) bool
+	// DropOut puts an entry there or into another stack.
+	// It reports whether the entry left the stack.
+	DropOut(file string, r drop.Release, center win.Point, taken func()) bool
 	EndOut()                  // runs after every drag
 	State(i int) target.State // what the last check said about entry i
 	Check()                   // checks all entries, new states come through Checked

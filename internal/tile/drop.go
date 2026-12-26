@@ -14,14 +14,27 @@ import (
 const wmDropped = win.WmApp + 7
 
 // DragEnter takes files when all of them can go into the stack.
-// A tile with an open popup takes none, the popup would show old entries.
-// While windows asks for admin rights no tile takes any.
 func (t *Tile) DragEnter(files []string) bool {
-	if t == t.m.lifted || t.m.fetch != nil || !stack.Accepts(files) {
+	if !t.takes(files) {
 		return false
 	}
 	t.setOver(true)
 	return true
+}
+
+// takes reports whether the dragged files can go into the stack.
+// A tile with an open popup takes none, the popup would show old entries.
+// While windows asks for admin rights no tile takes any.
+func (t *Tile) takes(files []string) bool {
+	m := t.m
+	if t == m.lifted || m.fetch != nil {
+		return false
+	}
+	// a shortcut out of a popup can go into every stack but its own.
+	if m.out != nil {
+		return m.out.from != t
+	}
+	return stack.Accepts(files)
 }
 
 // DragLeave gives the tile its normal look again.

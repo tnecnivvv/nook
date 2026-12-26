@@ -41,3 +41,30 @@ func TestSwellEnd(t *testing.T) {
 		}
 	}
 }
+
+func TestTakes(t *testing.T) {
+	desk := []string{`C:\not on the desktop\Raft.url`}
+	m := &Manager{}
+	from, other := &Tile{m: m}, &Tile{m: m}
+	tests := []struct {
+		name   string
+		t      *Tile
+		out    *out
+		lifted *Tile
+		fetch  *fetch
+		want   bool
+	}{
+		{"other stack", other, &out{from: from}, nil, nil, true},
+		{"other stack, popup still open", other, &out{from: from}, from, nil, true},
+		{"own stack", from, &out{from: from}, nil, nil, false},
+		{"own stack, popup still open", from, &out{from: from}, from, nil, false},
+		{"admin question open", other, &out{from: from}, nil, &fetch{}, false},
+		{"file of explorer from elsewhere", other, nil, nil, nil, false},
+	}
+	for _, tt := range tests {
+		m.out, m.lifted, m.fetch = tt.out, tt.lifted, tt.fetch
+		if got := tt.t.takes(desk); got != tt.want {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}

@@ -5,12 +5,14 @@ import (
 	"slices"
 
 	"nook/internal/desktop"
+	"nook/internal/drop"
 	"nook/internal/stack"
 	"nook/internal/win"
 )
 
-// out is a shortcut on its way from a popup to the desktop.
+// out is a shortcut on its way out of a popup.
 type out struct {
+	from   *Tile
 	frame  *cellFrame // nil when windows refused it
 	center win.Point  // the icon center the cell below belongs to
 	at     win.Point  // top left of the free cell nearest to center
@@ -34,7 +36,7 @@ func (t *Tile) StartOut() {
 	if m.factory == nil {
 		return
 	}
-	o := &out{}
+	o := &out{from: t}
 	if o.frame, err = newCellFrame(m); err != nil {
 		log.Printf("drag out frame: %v", err)
 	}
@@ -48,7 +50,7 @@ func (t *Tile) MoveOut(mouse, center win.Point) {
 	if o == nil {
 		return
 	}
-	if !m.freeAt(mouse) {
+	if !m.freeAt(win.WindowFromPoint(mouse), mouse) {
 		o.frame.hide()
 		return
 	}
@@ -70,11 +72,17 @@ func (t *Tile) StayIn() {
 	}
 }
 
-// DropOut moves a shortcut to the desktop when it was let go over a free spot.
+// DropOut moves a shortcut to a free spot on the desktop or into another stack.
 // It reports whether the shortcut left; taken runs like in [Tile.Remove].
-func (t *Tile) DropOut(file string, mouse, center win.Point, taken func()) bool {
+func (t *Tile) DropOut(file string, r drop.Release, center win.Point, taken func()) bool {
 	i := slices.IndexFunc(t.stack.Items, func(it stack.Item) bool { return it.File == file })
-	if i < 0 || t.hwnd == 0 || !t.m.freeAt(mouse) {
+	if i < 0 || t.hwnd == 0 {
+		return false
+	}
+	if to := tiles[r.Window]; to != nil {
+		return to.takes(nil) && t.giveTo(to, i, taken)
+	}
+	if !t.m.freeAt(r.Window, r.At) {
 		return false
 	}
 	b, err := t.stack.ToDesktop(i)
@@ -89,6 +97,23 @@ func (t *Tile) DropOut(file string, mouse, center win.Point, taken func()) bool 
 	return true
 }
 
+// giveTo moves shortcut i to the end of the stack of another tile.
+func (t *Tile) giveTo(to *Tile, i int, taken func()) bool {
+	file := t.stack.Items[i].File
+	b, err := t.stack.Transfer(i, to.stack)
+	if err != nil {
+		log.Printf("tile %s to %s: %v", t.stack.ID, to.stack.ID, err)
+	}
+	if b.Path == "" {
+		t.m.notify(file + staysText)
+		return false
+	}
+	to.Refresh()
+	to.Check()
+	t.left(file, []stack.Back{b}, nil, taken)
+	return true
+}
+
 // EndOut takes the frame away after the drag.
 func (t *Tile) EndOut() { t.m.endOut() }
 
@@ -99,9 +124,10 @@ func (m *Manager) endOut() {
 	}
 }
 
-// freeAt reports whether the bare desktop is at p, without an icon or window.
-func (m *Manager) freeAt(p win.Point) bool {
-	if m.listView == 0 || win.WindowFromPoint(p) != m.listView {
+// freeAt reports whether the bare desktop is at p, without an icon.
+// hwnd is the window there.
+func (m *Manager) freeAt(hwnd uintptr, p win.Point) bool {
+	if m.listView == 0 || hwnd != m.listView {
 		return false
 	}
 	mon, err := monitorAt(p)

@@ -36,8 +36,14 @@ type source struct {
 	vtbl      *[5]uintptr // windows expects it first
 	refs      int32
 	cancelled bool
-	released  bool      // the left button was let go
-	at        win.Point // where that was
+	released  bool // the left button was let go
+	where     Release
+}
+
+// Release is where the left button was let go.
+type Release struct {
+	At     win.Point
+	Window uintptr // the window there, before it heard that the drag is over
 }
 
 var (
@@ -58,10 +64,10 @@ var (
 // Out drags a file out of nook and returns once the drag is over.
 // It reports where the button was let go; ok is false for a cancelled drag.
 // No window ever gets the file.
-func Out(path string, pic *Picture) (at win.Point, ok bool, err error) {
+func Out(path string, pic *Picture) (r Release, ok bool, err error) {
 	data, err := dataObject(path)
 	if err != nil {
-		return at, false, err
+		return r, false, err
 	}
 	defer data.Release()
 	if pic != nil {
@@ -76,9 +82,9 @@ func Out(path string, pic *Picture) (at win.Point, ok bool, err error) {
 	var effect uint32
 	hr, _, _ := procDoDragDrop.Call(uintptr(unsafe.Pointer(data)), uintptr(unsafe.Pointer(s)), effectMove, uintptr(unsafe.Pointer(&effect)))
 	if err := com.Check("DoDragDrop", hr); err != nil {
-		return at, false, err
+		return r, false, err
 	}
-	return s.at, s.released, nil
+	return s.where, s.released, nil
 }
 
 // Cancel ends the running drag of [Out] with the next message, if there is one.
@@ -145,7 +151,7 @@ func queryContinue(s *source, escape, keys uintptr) uintptr {
 		return 0
 	}
 	p, err := win.GetCursorPos()
-	s.at, s.released = p, err == nil
+	s.where, s.released = Release{At: p, Window: win.WindowFromPoint(p)}, err == nil
 	return dragCancel
 }
 
