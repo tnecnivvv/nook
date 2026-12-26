@@ -47,6 +47,8 @@ var (
 	procSetCapture                 = user32.NewProc("SetCapture")
 	procSetForegroundWindow        = user32.NewProc("SetForegroundWindow")
 	procSetLayeredWindowAttributes = user32.NewProc("SetLayeredWindowAttributes")
+	procGetWindowLongPtr           = user32.NewProc("GetWindowLongPtrW")
+	procSetWindowLongPtr           = user32.NewProc("SetWindowLongPtrW")
 	procSetTimer                   = user32.NewProc("SetTimer")
 	procSetWinEventHook            = user32.NewProc("SetWinEventHook")
 	procSetWindowPos               = user32.NewProc("SetWindowPos")
@@ -176,6 +178,22 @@ func ShowWindow(hwnd uintptr, cmd int32) {
 // SetWindowPos moves, sizes or reorders a window.
 func SetWindowPos(hwnd, after uintptr, x, y, w, h int32, flags uint32) error {
 	if r, _, err := procSetWindowPos.Call(hwnd, after, uintptr(x), uintptr(y), uintptr(w), uintptr(h), uintptr(flags)); r == 0 {
+		return err
+	}
+	return nil
+}
+
+// SetClickThrough lets the mouse and drags through a layered window, or not.
+func SetClickThrough(hwnd uintptr, on bool) error {
+	old, _, err := procGetWindowLongPtr.Call(hwnd, gwlExStyle)
+	if old == 0 {
+		return err
+	}
+	style := old &^ WsExTransparent
+	if on {
+		style = old | WsExTransparent
+	}
+	if r, _, err := procSetWindowLongPtr.Call(hwnd, gwlExStyle, style); r == 0 {
 		return err
 	}
 	return nil

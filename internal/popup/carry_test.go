@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"nook/internal/win"
 )
 
 func TestSeatOf(t *testing.T) {
@@ -115,5 +117,56 @@ func TestInSight(t *testing.T) {
 		if got := p.inSight(tt.i, tt.scroll); got != tt.want {
 			t.Errorf("entry %d at %v: %v, want %v", tt.i, tt.scroll, got, tt.want)
 		}
+	}
+}
+
+func TestLeaving(t *testing.T) {
+	start := time.Now()
+	ms := func(n int) time.Time { return start.Add(time.Duration(n) * time.Millisecond) }
+	steps := []struct {
+		at   int
+		in   bool
+		want bool
+	}{
+		{0, true, false},
+		{5000, true, false},
+		{5010, false, false},
+		{5400, false, false},
+		{5405, true, false}, // back in time, the wait starts again
+		{5420, false, false},
+		{5819, false, false},
+		{5820, false, true},
+		{5900, false, true},
+	}
+	c := &carry{}
+	for _, s := range steps {
+		if got := c.leaving(s.in, ms(s.at)); got != s.want {
+			t.Errorf("after %d ms: %v, want %v", s.at, got, s.want)
+		}
+	}
+}
+
+// outside the panel the other entries close the gap.
+func TestGapCloses(t *testing.T) {
+	p := &Popup{g: newGrid(5), carry: &carry{entry: 1, seat: 4}}
+	for i, want := range []int{0, 4, 1, 2, 3} {
+		x, y := p.g.cell(want)
+		if got := p.spot(i); got != (spot{x, y}) {
+			t.Errorf("entry %d is at %v, want place %d", i, got, want)
+		}
+	}
+}
+
+// the picture hangs at the mouse where the icon was grabbed.
+func TestHold(t *testing.T) {
+	p := &Popup{g: newGrid(5), dpi: 120}
+	r := p.g.icon(1)
+	mid := (r.Right - r.Left) / 2
+	at, size := p.hold(1, r.Left+mid, r.Top+mid)
+	if d := at.X - size/2; d < -1 || d > 1 || at.X != at.Y {
+		t.Errorf("held in the middle at %v of %d", at, size)
+	}
+	if at, _ := p.hold(1, r.Left-50, r.Bottom+50); at != (win.Point{Y: size - 1}) {
+		t.Errorf("held beside the icon at %v, want its corner", at)
 	}
 }

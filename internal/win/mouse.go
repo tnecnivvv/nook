@@ -27,6 +27,12 @@ func buttonDown(vk, swapped uintptr) bool {
 	return int16(r) < 0
 }
 
+// EscapeDown reports whether esc is held down now, whoever has the focus.
+func EscapeDown() bool {
+	r, _, _ := procGetAsyncKeyState.Call(VkEscape)
+	return int16(r) < 0
+}
+
 // WindowFromPoint returns the window a click at p would reach.
 func WindowFromPoint(p Point) uintptr {
 	r, _, _ := procWindowFromPoint.Call(uintptr(uint32(p.X)) | uintptr(uint32(p.Y))<<32)

@@ -62,7 +62,7 @@ func (t *Tile) dissolve() {
 	if err != nil {
 		log.Printf("tile %s dissolve: %v", t.stack.ID, err)
 	}
-	t.settle(backs, dissolveReport(backs, t.stack.Items, t.stack.Gone()), func() {})
+	t.settle(backs, dissolveReport(backs, t.stack.Items, t.stack.Gone()), nil, func() {})
 }
 
 // Remove puts shortcut i back; taken runs before explorer is asked.
@@ -76,7 +76,7 @@ func (t *Tile) Remove(i int, taken func()) {
 		t.m.notify(file + staysText)
 		return
 	}
-	t.left(file, []stack.Back{b}, taken)
+	t.left(file, []stack.Back{b}, nil, taken)
 }
 
 // Delete moves shortcut i to the recycle bin; taken runs like in [Tile.Remove].
@@ -90,14 +90,15 @@ func (t *Tile) Delete(i int, taken func()) {
 		t.m.notify(file + " could not be deleted and stays in the stack.")
 		return
 	}
-	t.left(file, nil, taken)
+	t.left(file, nil, nil, taken)
 }
 
 // left dissolves the stack once less than two shortcuts are left.
-func (t *Tile) left(file string, backs []stack.Back, taken func()) {
+// to is where the shortcut was dropped, or nil when it goes next to the tile.
+func (t *Tile) left(file string, backs []stack.Back, to *win.Point, taken func()) {
 	delete(t.states, file)
 	if len(t.stack.Items) > 1 {
-		t.settle(backs, strings.Join(renamed(backs), "\n"), taken)
+		t.settle(backs, strings.Join(renamed(backs), "\n"), to, taken)
 		return
 	}
 	last, err := t.stack.Dissolve()
@@ -106,11 +107,11 @@ func (t *Tile) left(file string, backs []stack.Back, taken func()) {
 	}
 	// the last shortcut goes first, so it gets the cell of the tile.
 	backs = append(last, backs...)
-	t.settle(backs, dissolveReport(backs, t.stack.Items, t.stack.Gone()), taken)
+	t.settle(backs, dissolveReport(backs, t.stack.Items, t.stack.Gone()), to, taken)
 }
 
 // settle updates or removes the tile, places the icons and shows the report.
-func (t *Tile) settle(backs []stack.Back, report string, taken func()) {
+func (t *Tile) settle(backs []stack.Back, report string, to *win.Point, taken func()) {
 	m := t.m
 	if t.stack.Gone() {
 		// removed before PutBack, so the first shortcut gets the cell of the tile.
@@ -122,7 +123,7 @@ func (t *Tile) settle(backs []stack.Back, report string, taken func()) {
 	}
 	// com handles messages while it waits, so the popup has to match before.
 	taken()
-	m.PutBack(t, backs)
+	m.PutBack(t, backs, to)
 	if report != "" {
 		m.notify(report)
 	}

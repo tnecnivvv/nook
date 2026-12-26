@@ -13,16 +13,39 @@ import (
 // wmPickUp tells the hidden window that a pressed entry gets dragged.
 const wmPickUp = win.WmApp + 11
 
+// leaveTime is how long an icon can be outside before the popup closes.
+const leaveTime = 400 * time.Millisecond
+
 // carryScale is how much larger the icon at the mouse is.
 const carryScale = 1.15
 
 // carry is an entry that hangs at the mouse.
 type carry struct {
+	a      Anchor // still needed when the popup is closed
 	file   string
 	entry  int       // its index in the stack, which changes only at the end
 	seat   int       // the place kept free for it
 	gx, gy float32   // where the mouse holds it, from the top left of its cell
+	mid    win.Point // from the mouse to the middle of the icon, in pixels
 	last   time.Time // when the last frame was drawn
+	left   time.Time // when it went out of the panel, zero while inside
+}
+
+// leaving notes whether the mouse is in the panel.
+// It reports whether it has been outside for long enough to close the popup.
+func (c *carry) leaving(in bool, now time.Time) bool {
+	switch {
+	case in:
+		c.left = time.Time{}
+	case c.left.IsZero():
+		c.left = now
+	}
+	return !in && now.Sub(c.left) >= leaveTime
+}
+
+// center returns the middle of the icon for a mouse position.
+func (c *carry) center(at win.Point) win.Point {
+	return win.Point{X: at.X + c.mid.X, Y: at.Y + c.mid.Y}
 }
 
 // seatOf returns the place of entry i while entry held gets the place seat.
@@ -75,17 +98,26 @@ func (p *Popup) askPickUp() {
 func (p *Popup) pickUp() {
 	i := p.picked
 	p.picked = -1
-	if i < 0 || p.st != open || p.out || !win.LeftButtonDown() {
+	if i < 0 || p.st != open || p.out != nil {
+		return
+	}
+	a, seq, file := p.a, p.seq, p.a.Stack().Items[i].File
+	a.StartOut()
+	defer a.EndOut()
+	// explorer took its time to answer, so the popup can be closed by now.
+	if p.st != open || p.seq != seq || p.indexOf(file) != i || !win.LeftButtonDown() {
 		return
 	}
 	x, y := p.point(p.down)
 	y += p.scroll
 	cx, cy := p.g.cell(i)
-	c := &carry{file: p.a.Stack().Items[i].File, entry: i, seat: i, gx: x - cx, gy: y - cy, last: time.Now()}
-	path, pic, panel := p.a.Stack().ItemPath(i), p.picture(i, x, y), p.panel
+	hold, size := p.hold(i, x, y)
+	mid := win.Point{X: size/2 - hold.X, Y: size/2 - hold.Y}
+	c := &carry{a: a, file: file, entry: i, seat: i, gx: x - cx, gy: y - cy, mid: mid, last: time.Now()}
+	path, pic, panel := a.Stack().ItemPath(i), p.picture(i, hold, size), p.panel
 	p.hideTip()
 	p.hover, p.tracking, p.barWide = -1, false, false
-	p.carry, p.out = c, true
+	p.carry, p.out = c, c
 	if err := drop.Register(panel, c); err != nil {
 		log.Printf("popup drag: %v", err)
 	}
@@ -98,14 +130,24 @@ func (p *Popup) pickUp() {
 	if err != nil {
 		log.Printf("popup drag %s: %v", c.file, err)
 	}
-	p.out = false
+	p.out = nil
 	if p.carry == c {
 		drop.Revoke(panel)
+	}
+	if ok && !(p.shows(c) && p.inPanel(at)) {
+		a.DropOut(file, at, c.center(at), func() { p.wentOut(c) })
+	}
+	if p.shows(c) {
+		p.veil.SetThrough(false)
 		p.putDown(at, ok)
-		if win.RightButtonDown() {
-			p.eatRight = true
-			win.SetCapture(panel)
+	}
+	if win.RightButtonDown() {
+		p.eatRight = true
+		// without the panel the hidden window takes the button.
+		if p.st != open {
+			panel = p.host
 		}
+		win.SetCapture(panel)
 	}
 	if then := p.after; then != nil {
 		p.after = nil
@@ -113,10 +155,27 @@ func (p *Popup) pickUp() {
 	}
 }
 
+// shows reports whether the panel is open and still has room for c.
+func (p *Popup) shows(c *carry) bool { return p.st == open && p.carry == c }
+
+// inPanel reports whether a screen point lies in the panel.
+func (p *Popup) inPanel(at win.Point) bool {
+	x, y := p.local(at)
+	return x >= 0 && y >= 0 && x < p.w && y < p.h
+}
+
+// wentOut takes the entry of c out of the panel and closes the popup.
+func (p *Popup) wentOut(c *carry) {
+	if p.shows(c) {
+		p.dropEntry(c.entry)
+		p.Close()
+	}
+}
+
 // StopDrag cancels a running drag and calls then once it is over.
 // It reports false without a drag, also for a nil popup.
 func (p *Popup) StopDrag(then func()) bool {
-	if p == nil || !p.out {
+	if p == nil || p.out == nil {
 		return false
 	}
 	p.after = then
@@ -124,17 +183,23 @@ func (p *Popup) StopDrag(then func()) bool {
 	return true
 }
 
-// picture is the icon of entry i for the mouse, held at a content point in dip.
-// It is nil while the icon still loads.
-func (p *Popup) picture(i int, x, y float32) *drop.Picture {
+// hold returns where the mouse holds the icon of entry i, and its edge.
+// x and y are a content point in dip, the results are pixels.
+func (p *Popup) hold(i int, x, y float32) (at win.Point, size int32) {
+	size = px(iconSize*carryScale, p.dpi)
+	r := p.g.icon(i)
+	in := func(v float32) int32 { return max(0, min(px(v*carryScale, p.dpi), size-1)) }
+	return win.Point{X: in(x - r.Left), Y: in(y - r.Top)}, size
+}
+
+// picture is the icon of entry i for the mouse, nil while it still loads.
+func (p *Popup) picture(i int, hold win.Point, size int32) *drop.Picture {
 	s := p.a.Stack()
 	img := p.icons.get(iconKey{stack: s.ID, file: s.Items[i].File, size: p.iconSize})
 	if img == nil {
 		return nil
 	}
-	size, r := px(iconSize*carryScale, p.dpi), p.g.icon(i)
-	hold := func(v float32) int32 { return max(0, min(px(v*carryScale, p.dpi), size-1)) }
-	return drop.NewPicture(img, int(size), win.Point{X: hold(x - r.Left), Y: hold(y - r.Top)})
+	return drop.NewPicture(img, int(size), hold)
 }
 
 // local turns a screen point into dip in the panel.
@@ -143,18 +208,10 @@ func (p *Popup) local(at win.Point) (x, y float32) {
 	return float32(at.X-p.x) / s, float32(at.Y-p.y) / s
 }
 
-// seatAt returns the place a carried entry gets at a panel point in dip.
-// Outside the panel that is its old one.
-func (p *Popup) seatAt(x, y float32) int {
-	if x < 0 || y < 0 || x >= p.w || y >= p.h {
-		return p.carry.entry
-	}
-	return p.g.seat(x, y, p.scroll)
-}
-
-// follow scrolls and makes room for the carried entry, once per frame.
+// follow makes room for the dragged entry or shows its place on the desktop.
+// It runs once per frame, also after the popup closed.
 func (p *Popup) follow() bool {
-	c := p.carry
+	c := p.out
 	if c == nil {
 		return false
 	}
@@ -165,14 +222,33 @@ func (p *Popup) follow() bool {
 	if err != nil {
 		return true
 	}
-	x, y := p.local(at)
-	if x >= 0 && x < p.w && y >= 0 && y < p.h {
-		p.setScroll(edgeScroll(p.g, p.scroll, y, passed))
+	if !p.shows(c) {
+		// another program can have the keyboard by now.
+		if win.EscapeDown() {
+			drop.Cancel()
+		}
+		c.a.MoveOut(at, c.center(at))
+		return true
 	}
-	if seat := p.seatAt(x, y); seat != c.seat {
+	in := p.inPanel(at)
+	p.veil.SetThrough(!in)
+	// outside the others close the gap.
+	seat := p.g.n - 1
+	if in {
+		c.a.StayIn()
+		x, y := p.local(at)
+		p.setScroll(edgeScroll(p.g, p.scroll, y, passed))
+		seat = p.g.seat(x, y, p.scroll)
+	} else {
+		c.a.MoveOut(at, c.center(at))
+	}
+	if seat != c.seat {
 		from := p.spots()
 		c.seat = seat
 		p.glideFrom(from)
+	}
+	if c.leaving(in, now) {
+		p.zoomOut()
 	}
 	return true
 }
@@ -190,8 +266,8 @@ func (p *Popup) putDown(at win.Point, ok bool) {
 	x, y := p.local(at)
 	from, to := p.spots(), c.entry
 	from[c.entry] = spot{x - c.gx, y - c.gy + p.scroll}
-	if ok {
-		to = p.seatAt(x, y)
+	if ok && p.inPanel(at) {
+		to = p.g.seat(x, y, p.scroll)
 	}
 	p.carry = nil
 	if to != c.entry && p.indexOf(c.file) == c.entry {

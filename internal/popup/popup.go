@@ -31,8 +31,16 @@ type Anchor interface {
 	// Remove puts entry i back; taken runs before explorer is asked.
 	Remove(i int, taken func())
 	Delete(i int, taken func()) // like Remove, but entry i goes to the recycle bin
-	State(i int) target.State   // what the last check said about entry i
-	Check()                     // checks all entries, new states come through Checked
+	// StartOut gets the desktop ready before an entry is dragged.
+	StartOut()
+	// MoveOut shows the place for an icon centered at center, outside the panel.
+	MoveOut(mouse, center win.Point)
+	StayIn() // hides that place while the icon is over the panel
+	// DropOut puts an entry there and reports whether it left the stack.
+	DropOut(file string, mouse, center win.Point, taken func()) bool
+	EndOut()                  // runs after every drag
+	State(i int) target.State // what the last check said about entry i
+	Check()                   // checks all entries, new states come through Checked
 }
 
 type state int
@@ -103,7 +111,7 @@ type Popup struct {
 	picked    int     // entry that waits for wmPickUp, or -1
 	carry     *carry  // nil while no entry hangs at the mouse
 	following msgwin.Animation
-	out       bool   // windows runs the drag
+	out       *carry // the entry windows drags, also after the popup closed
 	after     func() // runs when the drag is over, or nil
 	eatRight  bool   // letting go of the right button opens no menu
 
@@ -234,6 +242,11 @@ func (p *Popup) Close() {
 	if p.carry != nil {
 		drop.Cancel()
 	}
+	p.zoomOut()
+}
+
+// zoomOut closes the popup, a running drag goes on.
+func (p *Popup) zoomOut() {
 	if !p.animate {
 		p.destroy()
 		return
@@ -246,7 +259,7 @@ func (p *Popup) Destroy() {
 	if p == nil {
 		return
 	}
-	p.destroy()
+	p.abort()
 	p.releaseFormats()
 	if current == p {
 		current = nil
@@ -270,13 +283,26 @@ func (p *Popup) Handle(msg uint32, wParam, lParam uintptr) bool {
 		p.pickUp()
 		return true
 	case p.taskbarCreated, win.WmDisplayChange:
-		p.destroy()
+		p.abort()
 	case win.WmSettingChange:
 		if wParam == win.SpiSetWorkArea || theme.IsDark() != p.dark {
-			p.destroy()
+			p.abort()
 		}
+	case win.WmRButtonUp:
+		if p.eatRight {
+			win.ReleaseCapture()
+			return true
+		}
+	case win.WmCaptureChanged:
+		p.eatRight = false
 	}
 	return false
+}
+
+// abort closes the popup at once and cancels a drag.
+func (p *Popup) abort() {
+	drop.Cancel()
+	p.destroy()
 }
 
 func (p *Popup) open(a Anchor) error {
@@ -398,7 +424,6 @@ func (p *Popup) destroy() {
 	p.closeMenu()
 	p.glide = nil
 	if p.carry != nil {
-		drop.Cancel()
 		drop.Revoke(p.panel)
 		p.carry = nil
 	}

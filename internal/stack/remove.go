@@ -29,6 +29,16 @@ func (s *Stack) Remove(i int) (Back, error) {
 	return s.moveBack(i, desk)
 }
 
+// ToDesktop moves the i-th shortcut to the user's desktop, wherever it came from.
+// Like in [Stack.Remove] an error with a path means that only saving failed.
+func (s *Stack) ToDesktop(i int) (Back, error) {
+	desk, err := userDesktop()
+	if err != nil {
+		return Back{}, err
+	}
+	return s.moveInto(i, desk)
+}
+
 // Delete moves the i-th shortcut to the recycle bin; the stack stays, even without shortcuts.
 func (s *Stack) Delete(i int) error {
 	if err := win.Recycle(s.ItemPath(i)); err != nil {
@@ -39,11 +49,16 @@ func (s *Stack) Delete(i int) error {
 
 // moveBack is Remove with desk as the desktop.
 func (s *Stack) moveBack(i int, desk string) (Back, error) {
-	it := s.Items[i]
-	dir := it.Origin
+	dir := s.Items[i].Origin
 	if !isDir(dir) {
 		dir = desk
 	}
+	return s.moveInto(i, dir)
+}
+
+// moveInto moves the i-th shortcut into dir, under a free name.
+func (s *Stack) moveInto(i int, dir string) (Back, error) {
+	it := s.Items[i]
 	name := freeName(it.File, func(n string) bool { return exists(filepath.Join(dir, n)) })
 	b := Back{File: it.File, Path: filepath.Join(dir, name)}
 	if err := move(s.ItemPath(i), b.Path); err != nil {

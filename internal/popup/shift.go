@@ -86,6 +86,7 @@ func (p *Popup) dropEntry(i int) {
 	p.hideHint()
 	p.hideTip()
 	from := slices.Delete(p.spots(), i, i+1)
+	p.carry = nil
 	p.names = slices.Delete(p.names, i, i+1)
 	p.lines = slices.Delete(p.lines, i, i+1)
 	p.cut = slices.Delete(p.cut, i, i+1)

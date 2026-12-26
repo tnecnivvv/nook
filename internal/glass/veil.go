@@ -23,8 +23,10 @@ var (
 
 // Veil is a black window that darkens the work area of a monitor; windows blends it, so nothing is drawn. A nil veil does nothing.
 type Veil struct {
-	hwnd  uintptr
-	click func()
+	hwnd    uintptr
+	click   func()
+	level   float64
+	through bool
 }
 
 // NewVeil creates a hidden veil over work that is still invisible after Show; click runs when a mouse button goes down on it.
@@ -85,9 +87,30 @@ func (v *Veil) SetLevel(level float64) {
 	if v == nil {
 		return
 	}
+	v.level = level
+	if v.through {
+		return
+	}
 	if err := win.SetLayeredWindowAttributes(v.hwnd, byte(veilDim*level*255+0.5)); err != nil {
 		log.Printf("veil: %v", err)
 	}
+}
+
+// SetThrough makes the veil invisible and lets the mouse and drags through.
+// Off brings back the last level.
+func (v *Veil) SetThrough(on bool) {
+	if v == nil || v.through == on {
+		return
+	}
+	if err := win.SetClickThrough(v.hwnd, on); err != nil {
+		log.Printf("veil: %v", err)
+	}
+	level := v.level
+	if on {
+		v.SetLevel(0)
+	}
+	v.through = on
+	v.SetLevel(level)
 }
 
 // Destroy removes the veil.

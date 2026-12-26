@@ -7,7 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Drag an icon inside the popup to change the order. The other icons make room while you hold it, the popup scrolls when you hold it at the top or bottom, and the tile shows the new order right away. Esc or a right click cancels, and letting go outside the popup puts the icon back.
+- Drag an icon inside the popup to change the order. The other icons make room while you hold it, the popup scrolls when you hold it at the top or bottom, and the tile shows the new order right away. Esc or a right click cancels.
+- Drag an icon out of the popup onto a free spot on the desktop. The popup closes, and a glass frame shows the free cell the icon will get. If the name is already taken, the icon gets a number and a notification says so. Letting go over a window, a stack or another icon keeps it in its stack.
 - `drop`: Nook can start a drag itself now. It ends every drag for Windows and moves the icon on its own, so no other program gets the file.
 - `msgwin`: Animations keep running while Windows has its own message loop during a drag.
 
