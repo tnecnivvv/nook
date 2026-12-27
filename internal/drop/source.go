@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	dragDrop       = 0x40100 // DRAGDROP_S_DROP
 	dragCancel     = 0x40101 // DRAGDROP_S_CANCEL
 	defaultCursors = 0x40102 // DRAGDROP_S_USEDEFAULTCURSORS
 
@@ -38,6 +39,7 @@ type source struct {
 	cancelled bool
 	released  bool // the left button was let go
 	where     Release
+	mine      func(Release) bool // whether nook acts on the release itself
 }
 
 // Release is where the left button was let go.
@@ -63,8 +65,10 @@ var (
 
 // Out drags a file out of nook and returns once the drag is over.
 // It reports where the button was let go; ok is false for a cancelled drag.
-// No window ever gets the file.
-func Out(path string, pic *Picture) (r Release, ok bool, err error) {
+// mine runs on the release: with true windows hears of a cancelled drag, with
+// false the window there gets the file and Out waits for it.
+// Note: links are not allowed, they would point into the folder of the stack.
+func Out(path string, pic *Picture, mine func(Release) bool) (r Release, ok bool, err error) {
 	data, err := dataObject(path)
 	if err != nil {
 		return r, false, err
@@ -76,11 +80,12 @@ func Out(path string, pic *Picture) (r Release, ok bool, err error) {
 		}
 	}
 	s := newSource()
+	s.mine = mine
 	defer releaseSource(s)
 	dragged = s
 	defer func() { dragged = nil }()
 	var effect uint32
-	hr, _, _ := procDoDragDrop.Call(uintptr(unsafe.Pointer(data)), uintptr(unsafe.Pointer(s)), effectMove, uintptr(unsafe.Pointer(&effect)))
+	hr, _, _ := procDoDragDrop.Call(uintptr(unsafe.Pointer(data)), uintptr(unsafe.Pointer(s)), effectCopy|effectMove, uintptr(unsafe.Pointer(&effect)))
 	if err := com.Check("DoDragDrop", hr); err != nil {
 		return r, false, err
 	}
@@ -142,7 +147,7 @@ func releaseSource(s *source) uintptr {
 	return uintptr(s.refs)
 }
 
-// queryContinue cancels for windows on every end, nook acts on a release itself.
+// queryContinue ends the drag and decides who acts on a release.
 func queryContinue(s *source, escape, keys uintptr) uintptr {
 	if s.cancelled || uint32(escape) != 0 || keys&keyRight != 0 {
 		return dragCancel
@@ -151,8 +156,14 @@ func queryContinue(s *source, escape, keys uintptr) uintptr {
 		return 0
 	}
 	p, err := win.GetCursorPos()
-	s.where, s.released = Release{At: p, Window: win.WindowFromPoint(p)}, err == nil
-	return dragCancel
+	if err != nil {
+		return dragCancel
+	}
+	s.where, s.released = Release{At: p, Window: win.WindowFromPoint(p)}, true
+	if s.mine(s.where) {
+		return dragCancel
+	}
+	return dragDrop
 }
 
 func giveFeedback(s *source, effect uintptr) uintptr { return defaultCursors }

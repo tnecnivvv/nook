@@ -15,20 +15,23 @@ func TestQueryContinue(t *testing.T) {
 	tests := []struct {
 		name         string
 		cancelled    bool
+		mine         bool
 		escape, keys uintptr
 		want         uintptr
 		released     bool
 	}{
-		{"held", false, 0, keyLeft, 0, false},
-		{"held with ctrl", false, 0, keyLeft | 8, 0, false},
-		{"let go", false, 0, 0, dragCancel, true},
-		{"escape", false, 1, keyLeft, dragCancel, false},
-		{"right button", false, 0, keyLeft | keyRight, dragCancel, false},
-		{"cancelled by nook", true, 0, keyLeft, dragCancel, false},
-		{"cancelled and let go", true, 0, 0, dragCancel, false},
+		{"held", false, true, 0, keyLeft, 0, false},
+		{"held with ctrl", false, true, 0, keyLeft | 8, 0, false},
+		{"let go, nook acts", false, true, 0, 0, dragCancel, true},
+		{"let go, windows acts", false, false, 0, 0, dragDrop, true},
+		{"let go with ctrl, windows acts", false, false, 0, 8, dragDrop, true},
+		{"escape", false, false, 1, keyLeft, dragCancel, false},
+		{"right button", false, false, 0, keyLeft | keyRight, dragCancel, false},
+		{"cancelled by nook", true, false, 0, keyLeft, dragCancel, false},
+		{"cancelled and let go", true, false, 0, 0, dragCancel, false},
 	}
 	for _, tt := range tests {
-		s := &source{cancelled: tt.cancelled}
+		s := &source{cancelled: tt.cancelled, mine: func(Release) bool { return tt.mine }}
 		if got := queryContinue(s, tt.escape, tt.keys); got != tt.want || s.released != tt.released {
 			t.Errorf("%s: %x, released %v; want %x, %v", tt.name, got, s.released, tt.want, tt.released)
 		}

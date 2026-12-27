@@ -4,6 +4,8 @@ import (
 	"log"
 	"slices"
 
+	"golang.org/x/sys/windows"
+
 	"nook/internal/desktop"
 	"nook/internal/drop"
 	"nook/internal/stack"
@@ -12,13 +14,17 @@ import (
 
 // out is a shortcut on its way out of a popup.
 type out struct {
-	from   *Tile
-	frame  *cellFrame // nil when windows refused it
-	center win.Point  // the icon center the cell below belongs to
-	at     win.Point  // top left of the free cell nearest to center
-	size   int32
-	ok     bool // there is such a cell
+	from    *Tile
+	frame   *cellFrame // nil when windows refused it
+	center  win.Point  // the icon center the cell below belongs to
+	at      win.Point  // top left of the free cell nearest to center
+	size    int32
+	ok      bool       // there is such a cell
+	folders []dragIcon // desktop icons that explorer drops on
 }
+
+// onFolder reports whether explorer drops on an icon at p, false on nil.
+func (o *out) onFolder(p win.Point) bool { return o != nil && iconAt(o.folders, p, 0) != nil }
 
 // StartOut gets ready for a shortcut that is dragged out of the popup.
 // Explorer is asked for its icons now, not during the drag.
@@ -42,8 +48,13 @@ func (t *Tile) StartOut() {
 	}
 	m.out = o
 	m.endDrag()
-	// with old icons, or while windows asks for admin rights, no stack is made.
-	if m.stale || m.fetch != nil {
+	// with old icons nothing on the desktop is a target.
+	if m.stale {
+		return
+	}
+	o.folders = folderIcons(m.lay, mons, m.labelH, isFolder)
+	// while windows asks for admin rights no stack is made.
+	if m.fetch != nil {
 		return
 	}
 	if m.drag = m.newDrag(mons); m.drag != nil {
@@ -85,6 +96,19 @@ func (t *Tile) StayIn() {
 	if t.m.drag != nil {
 		t.m.drag.hide()
 	}
+}
+
+// Takes reports whether [Tile.DropOut] acts on a release, also by doing nothing.
+// Folders, the recycle bin and other programs are left to windows.
+func (t *Tile) Takes(r drop.Release) bool {
+	m := t.m
+	switch {
+	case tiles[r.Window] != nil, m.drag != nil && r.Window == m.drag.glass.hwnd:
+		return true
+	case r.Window == m.listView:
+		return !m.out.onFolder(r.At)
+	}
+	return false
 }
 
 // DropOut moves a shortcut to a free spot on the desktop or into another stack.
@@ -185,7 +209,7 @@ func (m *Manager) endOut() {
 // freeAt reports whether the bare desktop is at p, without an icon.
 // hwnd is the window there.
 func (m *Manager) freeAt(hwnd uintptr, p win.Point) bool {
-	if m.listView == 0 || hwnd != m.listView {
+	if m.listView == 0 || hwnd != m.listView || m.out.onFolder(p) {
 		return false
 	}
 	mon, err := monitorAt(p)
@@ -202,6 +226,30 @@ func onIcon(p win.Point, icons []win.Point, size int32) bool {
 		x, y := c.X-size/2, c.Y-size/2
 		return contains(win.Rect{Left: x, Top: y, Right: x + size, Bottom: y + size}, p)
 	})
+}
+
+// isFolder reports whether a desktop icon is a folder or, without a path,
+// something like the recycle bin.
+func isFolder(path string) bool {
+	if path == "" {
+		return true
+	}
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return false
+	}
+	attrs, err := windows.GetFileAttributes(p)
+	return err == nil && attrs&windows.FILE_ATTRIBUTE_DIRECTORY != 0
+}
+
+// folderIcons returns the icons that are ok with the first line of their name,
+// as wide as the image; labelH is the height of two lines in dip.
+func folderIcons(lay layout, mons []monitor, labelH float64, ok func(path string) bool) []dragIcon {
+	out := dragIcons(lay, mons, ok)
+	for i := range out {
+		out[i].rect.Bottom += px(labelGap+labelH/2, out[i].mon.dpi)
+	}
+	return out
 }
 
 // freeCell returns top left and edge of the free cell nearest to c.

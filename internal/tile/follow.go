@@ -213,13 +213,13 @@ func (d *drag) create() {
 	d.m.endDrag()
 }
 
-// dragIcons returns the desktop icons that can become a stack.
+// dragIcons returns the desktop icons whose path is ok, empty for no file.
 func dragIcons(lay layout, mons []monitor, ok func(path string) bool) []dragIcon {
 	var out []dragIcon
 	for i, path := range lay.names {
 		c := lay.icons[i]
 		k := slices.IndexFunc(mons, func(m monitor) bool { return contains(m.work, c) })
-		if path == "" || k < 0 || !ok(path) {
+		if k < 0 || !ok(path) {
 			continue
 		}
 		size := px(lay.icon, mons[k].dpi)

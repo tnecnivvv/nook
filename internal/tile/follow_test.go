@@ -18,7 +18,7 @@ func layNamed() layout {
 		Names: []string{`C:\d\a.lnk`, "", `C:\d\b.url`, `C:\d\notes.txt`, `C:\d\far.lnk`}}, monA)
 }
 
-func shortcut(path string) bool { return !strings.HasSuffix(path, ".txt") }
+func shortcut(path string) bool { return path != "" && !strings.HasSuffix(path, ".txt") }
 
 func TestDragIcons(t *testing.T) {
 	icons := dragIcons(layNamed(), mons, shortcut)

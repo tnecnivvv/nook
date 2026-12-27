@@ -39,6 +39,10 @@ type Anchor interface {
 	// DropOut puts an entry there, into another stack or into a new one.
 	// taken runs when the entry left the stack.
 	DropOut(file string, r drop.Release, center win.Point, taken func())
+	// Takes reports whether DropOut acts on a release, else windows does.
+	Takes(r drop.Release) bool
+	// GaveOut runs after windows dropped an entry; taken like in DropOut.
+	GaveOut(file string, taken func())
 	EndOut()                  // runs after every drag
 	State(i int) target.State // what the last check said about entry i
 	Check()                   // checks all entries, new states come through Checked

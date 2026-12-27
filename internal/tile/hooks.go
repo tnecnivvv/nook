@@ -10,7 +10,7 @@ import (
 )
 
 // timers on the hidden window: icon size check, wait for a quiet icon list,
-// wait for the end of an install.
+// wait for the end of an install, second look for files other programs got.
 const (
 	layoutTimer   = 1
 	layoutCheckMs = 1000
@@ -18,6 +18,8 @@ const (
 	iconSettleMs  = 250
 	checkTimer    = 3
 	checkSettleMs = 2000
+	givenTimer    = 4
+	givenMs       = 2000
 )
 
 // oleDragClass is the window that holds the mouse during a drag and drop.

@@ -29,6 +29,7 @@ type carry struct {
 	mid    win.Point // from the mouse to the middle of the icon, in pixels
 	last   time.Time // when the last frame was drawn
 	left   time.Time // when it went out of the panel, zero while inside
+	given  bool      // let go where windows hands it to another program
 }
 
 // leaving notes whether the mouse is in the panel.
@@ -74,7 +75,7 @@ func (c *carry) DragEnter(files []string) bool { return true }
 // DragLeave does nothing, [Popup.follow] looks where the mouse is.
 func (c *carry) DragLeave() {}
 
-// Dropped never runs, [drop.Out] cancels every drag for windows.
+// Dropped does nothing, only a panel that zooms out can still get it.
 func (c *carry) Dropped(files []string) {}
 
 // pastDrag reports whether the mouse left the spot where the button went down.
@@ -126,7 +127,7 @@ func (p *Popup) pickUp() {
 	var r drop.Release
 	var ok bool
 	var err error
-	msgwin.Nested(func() { r, ok, err = drop.Out(path, pic) })
+	msgwin.Nested(func() { r, ok, err = drop.Out(path, pic, func(r drop.Release) bool { return p.keeps(c, r) }) })
 	if err != nil {
 		log.Printf("popup drag %s: %v", c.file, err)
 	}
@@ -134,7 +135,14 @@ func (p *Popup) pickUp() {
 	if p.carry == c {
 		drop.Revoke(panel)
 	}
-	if ok && !(p.shows(c) && p.inPanel(r.At)) {
+	switch {
+	case c.given:
+		// it can be open again after explorer asked about a taken name.
+		if p.a == a && !p.shows(c) {
+			p.Close()
+		}
+		a.GaveOut(file, func() { p.wentOut(c) })
+	case ok && !(p.shows(c) && p.inPanel(r.At)):
 		a.DropOut(file, r, c.center(r.At), func() { p.wentOut(c) })
 	}
 	if p.shows(c) {
@@ -153,6 +161,17 @@ func (p *Popup) pickUp() {
 		p.after = nil
 		then()
 	}
+}
+
+// keeps reports whether nook acts on a release itself, else windows does.
+func (p *Popup) keeps(c *carry, r drop.Release) bool {
+	if p.shows(c) && p.inPanel(r.At) || c.a.Takes(r) {
+		return true
+	}
+	// explorer can ask something now, meanwhile nothing follows the mouse.
+	c.given = true
+	c.a.StayIn()
+	return false
 }
 
 // shows reports whether the panel is open and still has room for c.
@@ -212,7 +231,7 @@ func (p *Popup) local(at win.Point) (x, y float32) {
 // It runs once per frame, also after the popup closed.
 func (p *Popup) follow() bool {
 	c := p.out
-	if c == nil {
+	if c == nil || c.given {
 		return false
 	}
 	now := time.Now()
