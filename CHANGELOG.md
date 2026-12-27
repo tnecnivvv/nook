@@ -3,21 +3,24 @@
 Notable changes to Nook. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.7.0 - 2026-12-27
+
+Icons can be dragged out of a stack and put in a different order. Until now a shortcut only came out through the right-click menu, and the order was fixed.
 
 ### Added
 
-- Drag an icon inside the popup to change the order. The other icons make room while you hold it, the popup scrolls when you hold it at the top or bottom, and the tile shows the new order right away. Esc or a right click cancels.
-- Drag an icon out of the popup onto a free spot on the desktop. The popup closes, and a glass frame shows the free cell the icon will get. If the name is already taken, the icon gets a number and a notification says so. Where nothing takes the icon it stays in its stack.
-- Drag an icon out of the popup onto another stack. The stack grows while you hold the icon over it and takes it at the end. Nook still remembers where the shortcut came from, so dissolving puts it back there.
-- Drag an icon out of the popup onto a shortcut on the desktop to make a new stack of both. It gets the place of that shortcut. If one of them can't be moved, both stay where they were. For a shortcut that is on the desktop of all users, Windows asks for admin rights first.
-- Drag an icon out of the popup into a folder, onto the recycle bin or into a program that takes files, like a browser. Folders on the same drive get the shortcut itself, hold Ctrl for a copy. The icon leaves its stack only when the file is really gone from there, so a program that just opens it changes nothing.
-- `drop`: Nook can start a drag itself now. Drops on the desktop and on stacks are handled by Nook, everything else gets the file from Windows. Links are not allowed, they would break once the icon leaves its stack.
-- `msgwin`: Animations keep running while Windows has its own message loop during a drag.
+- Drag an icon inside the popup to change the order. The other icons make room while you hold it, the popup scrolls when you hold it at the top or bottom, and the tile shows the new order right away. Esc or a right click cancels. ([#24](https://github.com/tnecnivvv/nook/pull/24))
+- Drag an icon out of the popup onto a free spot on the desktop. The popup closes, and a glass frame shows the free cell the icon will get. If the name is already taken, the icon gets a number and a notification says so. Where nothing takes the icon it stays in its stack. ([#24](https://github.com/tnecnivvv/nook/pull/24))
+- Drag an icon out of the popup onto another stack. The stack grows while you hold the icon over it and takes it at the end. Nook still remembers where the shortcut came from, so dissolving puts it back there. ([#24](https://github.com/tnecnivvv/nook/pull/24))
+- Drag an icon out of the popup onto a shortcut on the desktop to make a new stack of both. It gets the place of that shortcut. If one of them can't be moved, both stay where they were. For a shortcut on the public desktop, Windows asks for admin rights first. ([#24](https://github.com/tnecnivvv/nook/pull/24))
+- Drag an icon out of the popup into a folder, onto the Recycle Bin or into a program that takes files, like a browser. Folders on the same drive get the shortcut itself, hold Ctrl for a copy. The icon leaves its stack only when its file is really gone from there, so a program that just opens it changes nothing. Dissolving and uninstalling don't bring back a shortcut that you moved into a folder. ([#24](https://github.com/tnecnivvv/nook/pull/24))
+- `drop`: `Out` starts a drag from Nook. Nook handles drops on the desktop and on stacks, Windows handles all others. Links are not allowed, they would break once the icon leaves its stack. ([#24](https://github.com/tnecnivvv/nook/pull/24))
+- `msgwin`: `Nested` keeps animations running while Windows has its own message loop during a drag. ([#24](https://github.com/tnecnivvv/nook/pull/24))
 
 ### Changed
 
-- The issue forms ask for a summary, steps to reproduce, and expected and actual behavior. All fields are required, so a report has everything needed to look into it.
+- The issue forms ask for a summary, steps to reproduce, and expected and actual behavior. All fields are required, so a report has everything needed to look into it. ([#22](https://github.com/tnecnivvv/nook/pull/22))
+- The release notes end with a link that compares the version with the one before. ([#24](https://github.com/tnecnivvv/nook/pull/24))
 
 ## 0.6.1 - 2026-12-25
 

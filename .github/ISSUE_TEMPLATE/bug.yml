@@ -39,7 +39,7 @@ body:
     attributes:
       label: Nook version
       description: It's in the name of the exe.
-      placeholder: 0.6.1
+      placeholder: 0.7.0
     validations:
       required: true
   - type: input
