@@ -50,6 +50,8 @@ type Manager struct {
 	backUntil      time.Time       // when the wait for them ends
 	gone           gone            // shortcuts under a new tile that explorer may still show
 	drag           *drag           // the running drag and drop of explorer, or nil
+	out            *out            // the shortcut that is dragged out of a popup, or nil
+	given          []given         // shortcuts other programs got, their files are still there
 	fetch          *fetch          // shortcuts on their way from the public desktop, or nil
 	notify         func(text string)
 	events         Events
@@ -74,6 +76,9 @@ func New(host, instance uintptr, stacks []*stack.Stack, notify func(text string)
 		return nil, err
 	}
 	if err := registerClass(instance, overlayClass, overlayProc); err != nil {
+		return nil, err
+	}
+	if err := registerClass(instance, frameClass, frameProc); err != nil {
 		return nil, err
 	}
 	mons, err := monitors()
@@ -164,6 +169,8 @@ func (m *Manager) Handle(msg uint32, wParam, lParam uintptr) {
 		case checkTimer:
 			win.KillTimer(m.host, checkTimer)
 			m.checkAll()
+		case givenTimer:
+			m.checkGiven()
 		}
 	}
 }
@@ -314,11 +321,14 @@ func (m *Manager) Close() {
 		active = nil
 	}
 	m.endDrag()
+	m.endOut()
 	m.watcher.Close()
 	m.watcher = nil
 	m.watchLayout(false)
 	win.KillTimer(m.host, iconTimer)
 	win.KillTimer(m.host, checkTimer)
+	win.KillTimer(m.host, givenTimer)
+	m.given = nil
 	unhook(&m.fgHook)
 	unhook(&m.showHook)
 	unhook(&m.dropHook)

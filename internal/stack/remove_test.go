@@ -201,3 +201,24 @@ func TestOnDesktop(t *testing.T) {
 		}
 	}
 }
+
+func TestMoveInto(t *testing.T) {
+	origin, desk := t.TempDir(), t.TempDir()
+	s := newTestStack(t, origin, "Raft.url", "Steam.lnk", "Discord.lnk")
+	write(t, filepath.Join(desk, "Raft.url"), "other")
+
+	b, err := s.moveInto(0, desk)
+	if want := (Back{File: "Raft.url", Path: filepath.Join(desk, "Raft (2).url")}); err != nil || b != want {
+		t.Fatalf("got %+v, %v; want %+v", b, err, want)
+	}
+	wantFile(t, b.Path, "Raft.url")
+	wantFile(t, filepath.Join(desk, "Raft.url"), "other")
+	wantItems(t, s, "Steam.lnk", "Discord.lnk")
+
+	// a file that can't be moved stays in the stack.
+	lock(t, s.ItemPath(1))
+	if b, err := s.moveInto(1, desk); err == nil || b.Path != "" {
+		t.Errorf("locked file: got %+v, %v", b, err)
+	}
+	wantItems(t, s, "Steam.lnk", "Discord.lnk")
+}

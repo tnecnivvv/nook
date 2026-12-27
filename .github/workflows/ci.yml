@@ -76,9 +76,12 @@ jobs:
           if (-not $start) { throw "no changelog section for $v" }
           $rest = @($lines | Select-Object -Skip $start)
           $end = ($rest | Select-String -Pattern '^## ' | Select-Object -First 1).LineNumber
+          # the next section is the version before
+          $prev = if ($end) { ($rest[$end - 1] -split ' ')[1] }
           if ($end) { $rest = @($rest | Select-Object -First ($end - 1)) }
           $notes = ($rest -join "`n").Trim()
           if (-not $notes) { throw "changelog section for $v is empty" }
+          if ($prev) { $notes += "`n`nFull changelog: [v$prev...v$v]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/compare/v$prev...v$v)" }
           [IO.File]::WriteAllText("$PWD/build/notes.md", "$notes`n")
       - name: draft release
         env:

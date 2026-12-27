@@ -22,8 +22,6 @@ var (
 	procILFindLastID       = shell32.NewProc("ILFindLastID")
 	procILFree             = shell32.NewProc("ILFree")
 	procSHCreateDataObject = shell32.NewProc("SHCreateDataObject")
-
-	iidDataObject = windows.GUID{Data1: 0x0000010e, Data4: [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
 )
 
 // useOle joins the test to ole, on a thread that ends with it.
@@ -36,8 +34,8 @@ func useOle(t *testing.T) {
 	t.Cleanup(com.UninitOle)
 }
 
-// dataObject returns what explorer drags for files in dir.
-func dataObject(t *testing.T, dir string, files []string) *com.Object {
+// shellObject returns what explorer drags for files in dir.
+func shellObject(t *testing.T, dir string, files []string) *com.Object {
 	t.Helper()
 	id := func(path string) uintptr {
 		p, err := windows.UTF16PtrFromString(path)
@@ -79,7 +77,7 @@ func TestShellFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	data := dataObject(t, dir, files)
+	data := shellObject(t, dir, files)
 	if got := filesOf(data); !slices.Equal(got, files) {
 		t.Fatalf("got %q, want %q", got, files)
 	}

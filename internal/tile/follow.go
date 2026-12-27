@@ -19,7 +19,7 @@ type dragIcon struct {
 	mon  monitor
 }
 
-// drag follows a drag and drop of explorer over the desktop icons.
+// drag follows a drag over the desktop icons, of explorer or out of a popup.
 type drag struct {
 	m     *Manager
 	icons []dragIcon
@@ -45,20 +45,38 @@ func (m *Manager) startDrag() {
 		log.Printf("drag monitors: %v", err)
 		return
 	}
-	icons := dragIcons(m.lay, mons, func(path string) bool { return stack.Accepts([]string{path}) })
 	p, err := win.GetCursorPos()
-	if err != nil || len(icons) == 0 {
+	if err != nil {
 		return
 	}
-	d := &drag{m: m, icons: icons}
-	if ic := iconAt(icons, p, startMargin); ic != nil {
+	d := m.newDrag(mons)
+	if d == nil {
+		return
+	}
+	if ic := iconAt(d.icons, p, startMargin); ic != nil {
 		d.files = []string{ic.path}
 	}
-	if d.glass, err = newOverlay(d); err != nil {
-		log.Printf("drag overlay: %v", err)
+	if err := d.glass.startFollowing(); err != nil {
+		log.Printf("drag overlay timer: %v", err)
+		d.glass.destroy()
 		return
 	}
 	m.drag = d
+}
+
+// newDrag returns a drag with its glass, nil without an icon it could go on.
+func (m *Manager) newDrag(mons []monitor) *drag {
+	icons := dragIcons(m.lay, mons, func(path string) bool { return stack.Accepts([]string{path}) })
+	if len(icons) == 0 {
+		return nil
+	}
+	d := &drag{m: m, icons: icons}
+	var err error
+	if d.glass, err = newOverlay(d); err != nil {
+		log.Printf("drag overlay: %v", err)
+		return nil
+	}
+	return d
 }
 
 // endDrag stops following and frees the glass, also without a drag.
@@ -88,7 +106,7 @@ func (d *drag) iconsLoaded() {
 	}
 }
 
-// step puts the glass over the shortcut under the mouse.
+// step follows the mouse during a drag of explorer.
 func (d *drag) step() {
 	if !win.LeftButtonDown() {
 		d.release()
@@ -98,17 +116,28 @@ func (d *drag) step() {
 	if err != nil || d.off {
 		return
 	}
-	var ic *dragIcon
+	d.follow(win.WindowFromPoint(p), p)
+}
+
+// under returns the shortcut a drop at p would go on, hwnd is the window there.
+func (d *drag) under(hwnd uintptr, p win.Point) *dragIcon {
 	// any other window there covers the desktop.
-	if w := win.WindowFromPoint(p); w == d.m.listView || w == d.glass.hwnd {
-		if d.over != nil && contains(d.glass.rect, p) {
-			return
-		}
-		ic = iconAt(d.icons, p, 0)
+	if hwnd != d.m.listView && hwnd != d.glass.hwnd {
+		return nil
 	}
+	if d.over != nil && contains(d.glass.rect, p) {
+		return d.over
+	}
+	ic := iconAt(d.icons, p, 0)
 	if ic != nil && hasPath(d.files, ic.path) {
-		ic = nil
+		return nil
 	}
+	return ic
+}
+
+// follow puts the glass over the shortcut at p, or takes it away.
+func (d *drag) follow(hwnd uintptr, p win.Point) {
+	ic := d.under(hwnd, p)
 	if ic == d.over {
 		return
 	}
@@ -136,6 +165,10 @@ func (d *drag) DragEnter(files []string) bool {
 	if d.over == nil {
 		return false
 	}
+	// a shortcut out of a popup was checked before the drag.
+	if d.m.out != nil {
+		return true
+	}
 	d.files = files
 	if !stack.Accepts(files) {
 		d.off = true
@@ -152,7 +185,12 @@ func (d *drag) DragEnter(files []string) bool {
 }
 
 // DragLeave takes the glass away.
-func (d *drag) DragLeave() { d.hide() }
+// Out of a popup it comes before [Tile.DropOut], which still needs the icon.
+func (d *drag) DragLeave() {
+	if d.m.out == nil {
+		d.hide()
+	}
+}
 
 // Dropped keeps the files for a message, explorer waits for the return.
 func (d *drag) Dropped(files []string) {
@@ -175,13 +213,13 @@ func (d *drag) create() {
 	d.m.endDrag()
 }
 
-// dragIcons returns the desktop icons that can become a stack.
+// dragIcons returns the desktop icons whose path is ok, empty for no file.
 func dragIcons(lay layout, mons []monitor, ok func(path string) bool) []dragIcon {
 	var out []dragIcon
 	for i, path := range lay.names {
 		c := lay.icons[i]
 		k := slices.IndexFunc(mons, func(m monitor) bool { return contains(m.work, c) })
-		if path == "" || k < 0 || !ok(path) {
+		if k < 0 || !ok(path) {
 			continue
 		}
 		size := px(lay.icon, mons[k].dpi)

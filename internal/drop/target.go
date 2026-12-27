@@ -23,6 +23,7 @@ type Handler interface {
 
 const (
 	effectNone = 0
+	effectCopy = 1
 	effectMove = 2
 
 	eNoInterface = 0x80004002

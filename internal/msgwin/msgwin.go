@@ -43,6 +43,7 @@ func New(class string, h Handler) (*Window, error) {
 	if err != nil {
 		return nil, err
 	}
+	host = hwnd
 	return &Window{HWnd: hwnd, Instance: uintptr(module)}, nil
 }
 
@@ -85,6 +86,10 @@ func Run() (int, error) {
 }
 
 func wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
+	if msg == wmFrame {
+		frame()
+		return 0
+	}
 	if handler != nil && handler(uint32(msg), wParam, lParam) {
 		return 0
 	}

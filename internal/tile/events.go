@@ -8,7 +8,7 @@ type Events interface {
 	Open(t *Tile)
 	// Hovered runs when the mouse comes onto a tile.
 	Hovered(t *Tile)
-	// Close runs before a menu opens on a tile.
+	// Close runs before a menu opens on a tile or windows asks for admin rights.
 	Close()
 	// Checked runs when shortcuts of a tile got new states.
 	Checked(t *Tile)

@@ -14,7 +14,7 @@ import (
 
 // contextMenu opens the menu of the entry under a screen point packed in lParam, or of the focused one for the menu key and shift+f10; the title and the space between the entries have none.
 func (p *Popup) contextMenu(lParam uintptr) {
-	if p.st != open || p.dragging || p.pressed >= 0 {
+	if p.st != open || p.dragging || p.pressed >= 0 || p.carry != nil {
 		return
 	}
 	// windows sends -1, -1 instead of a point when a key asked for the menu.

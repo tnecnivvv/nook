@@ -23,7 +23,7 @@ Click it and a popup opens with the big icons.
 
 > [!NOTE]
 > Nook is early work. You can make stacks and use them, but there is no installer and no settings page yet.
-> Dragging shortcuts out of a stack and changing their order come next.
+> Both come next.
 
 ## Why
 
@@ -39,7 +39,9 @@ Start the exe. Nook has no window of its own, only an icon in the tray.
 - **Add shortcuts:** drag one or more from the desktop onto the tile. Only `.lnk` and `.url` files work.
 - **Open it:** click the tile, then click an icon to start it. The arrow keys and Enter work too, Esc closes the popup.
 - **Rename it:** click the title in the popup or press F2.
-- **Take a shortcut out:** right-click it in the popup and pick "Remove from stack". When only one is left, the stack dissolves.
+- **Change the order:** drag an icon to another place in the popup.
+- **Take a shortcut out:** drag it out of the popup onto a free spot on the desktop, or right-click it and pick "Remove from stack". When only one is left, the stack dissolves.
+- **Move it somewhere else:** drag it onto another stack, or onto a shortcut on the desktop to make a new stack of both. Folders, the Recycle Bin and programs that take files work too. Esc cancels.
 - **Dissolve a stack:** right-click the tile and pick "Dissolve stack". The shortcuts go back to the desktop.
 
 Nook starts with Windows once you put the first shortcut into a stack. "Start with Windows" in the
@@ -68,7 +70,7 @@ rights before they move. When they come back out, they go to your own desktop.
 - [x] Popup with large icons
 - [x] Removing shortcuts, dissolving stacks, finding dead shortcuts
 - [x] Creating stacks by drag and drop, start with Windows
-- [ ] Dragging shortcuts out and changing their order
+- [x] Dragging shortcuts out and changing their order
 - [ ] Settings and installer
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
@@ -79,7 +81,7 @@ Nook moves real shortcuts on a real desktop, so it sticks to four rules:
 
 1. Undo came first. Dissolving a stack and uninstalling worked before anything else touched your shortcuts.
 2. Shortcuts are moved into the stack, never copied or changed.
-3. Nook deletes a shortcut only when you pick "Delete" and confirm it, and then it goes to the Recycle Bin.
+3. Nook deletes a shortcut only when you pick "Delete" and confirm it, and then it goes to the Recycle Bin. You can also drag it there yourself.
 4. The only registry entry is the start with Windows, under HKCU. Everything else is in `%LOCALAPPDATA%\Nook`.
 
 ## Download
@@ -97,7 +99,8 @@ download against:
 ### Removing Nook
 
 Quit Nook in the tray menu, then run the exe once with `--uninstall`. It puts all shortcuts back on
-the desktop and removes the start with Windows and Nook's data. After that you can delete the exe.
+the desktop and removes the start with Windows and Nook's data. Shortcuts you dragged into a folder
+stay there. After that you can delete the exe.
 
 ```powershell
 .\nook-<version>-windows-amd64.exe --uninstall

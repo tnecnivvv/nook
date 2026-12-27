@@ -149,6 +149,7 @@ const (
 // constants for the desktop tiles.
 const (
 	WsExTransparent = 0x00000020
+	gwlExStyle      = ^uintptr(19) // GWL_EXSTYLE, -20
 	WsExNoActivate  = 0x08000000
 
 	WmMouseActivate     = 0x0021

@@ -37,6 +37,13 @@ func (p *Popup) mouseMove(lParam uintptr) {
 		}
 		p.tracking = true
 	}
+	if p.carry != nil {
+		return
+	}
+	if p.pressed >= 0 && p.pastDrag(lParam) {
+		p.askPickUp()
+		return
+	}
 	x, y := p.point(lParam)
 	if p.dragging {
 		p.setScroll(drag(p.g, p.dragFrom, y-p.dragY))
@@ -84,7 +91,11 @@ func (p *Popup) mouseDown(lParam uintptr) {
 		return
 	}
 	if p.st == open {
-		p.pressed = p.hit(lParam)
+		if p.pressed = p.hit(lParam); p.pressed >= 0 {
+			// a quick drag can be out of the panel before it counts as one.
+			p.down = lParam
+			win.SetCapture(p.panel)
+		}
 		if onBar(p.g, x, y) {
 			p.grab(y)
 		}
@@ -110,14 +121,20 @@ func (p *Popup) mouseUp(lParam uintptr) {
 	}
 	i := p.pressed
 	p.pressed = -1
+	win.ReleaseCapture()
 	win.InvalidateRect(p.panel)
 	if i >= 0 && p.st == open && p.hit(lParam) == i {
 		p.launch(i)
 	}
 }
 
-// dragEnd ends a thumb drag when the panel loses the mouse capture.
-func (p *Popup) dragEnd() {
+// captureLost ends a press or a thumb drag when the capture is gone.
+func (p *Popup) captureLost() {
+	p.eatRight = false
+	if p.pressed >= 0 {
+		p.pressed = -1
+		win.InvalidateRect(p.panel)
+	}
 	if !p.dragging {
 		return
 	}
@@ -132,7 +149,7 @@ func (p *Popup) dragEnd() {
 
 // wheel scrolls by a wheel turn of delta.
 func (p *Popup) wheel(delta int16) {
-	if p.st == open && !p.dragging {
+	if p.st == open && !p.dragging && p.carry == nil {
 		p.setScroll(wheel(p.scroll, delta, p.g.maxScroll()))
 	}
 }
@@ -161,6 +178,9 @@ func (p *Popup) showBar() {
 
 // key handles a key press, which goes to the title field while renaming.
 func (p *Popup) key(vk uintptr) {
+	if p.carry != nil {
+		return
+	}
 	if p.ed != nil {
 		p.editKey(vk)
 		return

@@ -97,11 +97,11 @@ func (p *Popup) paintPanel() {
 	// scrolled by whole pixels, so icons and names look the same at every offset.
 	scroll := whole(p.scroll, p.dpi)
 	from, to := p.g.inView(scroll)
-	if p.glide != nil {
-		// the first entry in sight can still be on its way up.
-		from = max(from-1, 0)
+	moving := p.glide != nil || p.carry != nil
+	if moving {
+		from, to = 0, p.g.n
 	}
-	p.fillSheet(from, to, pal)
+	p.fillSheet(from, to, scroll, pal)
 	t := p.gfx.panel
 	alpha := float32(p.e)
 	v := zoomView(p.e, p.ax, p.ay)
@@ -114,7 +114,7 @@ func (p *Popup) paintPanel() {
 	}
 	t.PushClip(p.g.clip())
 	s := p.gfx.sheet
-	if s != nil && p.glide == nil {
+	if s != nil && !moving {
 		sv := v.shift(0, -scroll)
 		t.SetTransform(sv.s, sv.x, sv.y)
 		for _, r := range p.g.rest(from, to, p.live) {
@@ -123,12 +123,16 @@ func (p *Popup) paintPanel() {
 	}
 	for i := from; i < to; i++ {
 		iv := v
-		if p.glide != nil {
-			dx, dy := p.glide.offset(p.g, i)
-			iv = v.shift(whole(dx, p.dpi), whole(dy, p.dpi))
+		if moving {
+			if !p.inSight(i, scroll) {
+				continue
+			}
+			at := p.spot(i)
+			x, y := p.g.cell(i)
+			iv = v.shift(whole(at.x-x, p.dpi), whole(at.y-y, p.dpi))
 		}
 		if s != nil && !p.live(i) {
-			if p.glide != nil {
+			if moving {
 				sv := iv.shift(0, -scroll)
 				t.SetTransform(sv.s, sv.x, sv.y)
 				s.draw(t, p.g.slot(i), alpha)
@@ -149,6 +153,16 @@ func (p *Popup) paintPanel() {
 	if err != nil {
 		log.Printf("popup paint: %v", err)
 	}
+}
+
+// inSight reports whether entry i shows in the panel; a carried one does not.
+func (p *Popup) inSight(i int, scroll float32) bool {
+	if p.carry != nil && p.carry.entry == i {
+		return false
+	}
+	_, y := p.g.cell(i)
+	r, c, dy := p.g.slot(i), p.g.clip(), p.spot(i).y-y-scroll
+	return r.Bottom+dy >= c.Top && r.Top+dy <= c.Bottom
 }
 
 // live reports whether entry i looks different from its picture.
