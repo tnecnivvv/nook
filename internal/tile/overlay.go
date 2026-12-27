@@ -66,7 +66,7 @@ type overlay struct {
 	shrinkAt time.Time // zero until the large icon is there
 }
 
-// newOverlay creates the hidden window and starts to follow the mouse.
+// newOverlay creates the hidden window.
 func newOverlay(d *drag) (*overlay, error) {
 	o := &overlay{d: d, loader: icon.NewLoader[overlayKey](d.m.host, wmOverlayIcons)}
 	if err := o.create(); err != nil {
@@ -90,11 +90,11 @@ func (o *overlay) create() error {
 	if o.target, err = m.factory.NewTarget(o.hwnd, 1, 1, 96); err != nil {
 		return err
 	}
-	if err := drop.Register(o.hwnd, o.d); err != nil {
-		return err
-	}
-	return win.SetTimer(o.hwnd, followTimer, followMs)
+	return drop.Register(o.hwnd, o.d)
 }
+
+// startFollowing looks for the mouse on a timer, until [overlay.stopFollowing].
+func (o *overlay) startFollowing() error { return win.SetTimer(o.hwnd, followTimer, followMs) }
 
 // place puts the invisible window over an icon, so it takes the drop at once.
 func (o *overlay) place(ic *dragIcon) {

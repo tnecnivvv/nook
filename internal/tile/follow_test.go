@@ -145,3 +145,48 @@ func TestShare(t *testing.T) {
 		t.Errorf("half: %v", got)
 	}
 }
+
+func TestUnder(t *testing.T) {
+	const desk, glass, other = 1, 2, 3
+	icons := dragIcons(layNamed(), mons, shortcut)
+	a, b := &icons[0], &icons[1]
+	tests := []struct {
+		name  string
+		over  *dragIcon // under the glass
+		files []string
+		hwnd  uintptr
+		p     win.Point
+		want  *dragIcon
+	}{
+		{"before the glass is there", nil, nil, desk, win.Point{X: 37, Y: 30}, a},
+		{"glass, on the icon", a, nil, glass, win.Point{X: 37, Y: 30}, a},
+		{"glass, beside the icon", a, nil, glass, win.Point{X: 63, Y: 30}, a},
+		{"glass still on the last icon", a, nil, desk, win.Point{X: 112, Y: 30}, b},
+		{"free spot", a, nil, desk, win.Point{X: 75, Y: 30}, nil},
+		{"no shortcut", nil, nil, desk, win.Point{X: 112, Y: 128}, nil},
+		{"window over the icon", a, nil, other, win.Point{X: 37, Y: 30}, nil},
+		{"the dragged icon itself", nil, []string{`C:\D\A.lnk`}, desk, win.Point{X: 37, Y: 30}, nil},
+	}
+	for _, tt := range tests {
+		d := &drag{m: &Manager{listView: desk}, icons: icons, files: tt.files, over: tt.over, glass: &overlay{hwnd: glass}}
+		if tt.over != nil {
+			d.glass.rect = win.Rect{Left: 8, Top: 1, Right: 66, Bottom: 59}
+		}
+		if got := d.under(tt.hwnd, tt.p); got != tt.want {
+			t.Errorf("%s: got %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// the drop on an icon still needs it after windows took the drag off the glass.
+func TestLeaveKeepsIcon(t *testing.T) {
+	m := &Manager{out: &out{}}
+	d := &drag{m: m, over: &dragIcon{path: `C:\d\a.lnk`}}
+	if !d.DragEnter([]string{`C:\stack\items\Raft.url`}) {
+		t.Error("the glass does not take a shortcut out of a popup")
+	}
+	d.DragLeave()
+	if d.over == nil {
+		t.Error("the icon is forgotten")
+	}
+}

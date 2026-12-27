@@ -8,8 +8,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Drag an icon inside the popup to change the order. The other icons make room while you hold it, the popup scrolls when you hold it at the top or bottom, and the tile shows the new order right away. Esc or a right click cancels.
-- Drag an icon out of the popup onto a free spot on the desktop. The popup closes, and a glass frame shows the free cell the icon will get. If the name is already taken, the icon gets a number and a notification says so. Letting go over a window or another icon keeps it in its stack.
+- Drag an icon out of the popup onto a free spot on the desktop. The popup closes, and a glass frame shows the free cell the icon will get. If the name is already taken, the icon gets a number and a notification says so. Letting go over a window or a folder keeps it in its stack.
 - Drag an icon out of the popup onto another stack. The stack grows while you hold the icon over it and takes it at the end. Nook still remembers where the shortcut came from, so dissolving puts it back there.
+- Drag an icon out of the popup onto a shortcut on the desktop to make a new stack of both. It gets the place of that shortcut. If one of them can't be moved, both stay where they were. For a shortcut that is on the desktop of all users, Windows asks for admin rights first.
 - `drop`: Nook can start a drag itself now. It ends every drag for Windows and moves the icon on its own, so no other program gets the file.
 - `msgwin`: Animations keep running while Windows has its own message loop during a drag.
 

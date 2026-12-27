@@ -56,15 +56,22 @@ func (m *Manager) addTile(s *stack.Stack, at spot) (*Tile, error) {
 	return t, nil
 }
 
-// stackOnIcon makes a stack of paths with its tile in the cell of an icon.
-func (m *Manager) stackOnIcon(ic dragIcon, paths []string) {
+// emptyStack returns a new stack without a tile, or nil after a message.
+func (m *Manager) emptyStack() *stack.Stack {
 	s, err := stack.Create("")
 	if err != nil {
 		log.Printf("new stack: %v", err)
 		m.notify(noStackText)
-		return
+		return nil
 	}
-	m.fetchFor(nil, s, paths, func(got stack.Fetched) { m.fill(s, ic, paths, got) })
+	return s
+}
+
+// stackOnIcon makes a stack of paths with its tile in the cell of an icon.
+func (m *Manager) stackOnIcon(ic dragIcon, paths []string) {
+	if s := m.emptyStack(); s != nil {
+		m.fetchFor(nil, s, paths, func(got stack.Fetched) { m.fill(s, ic, paths, got) })
+	}
 }
 
 // fill moves paths into the new stack s and shows its tile at an icon.
@@ -80,6 +87,18 @@ func (m *Manager) fill(s *stack.Stack, ic dragIcon, paths []string, got stack.Fe
 		}
 		return
 	}
+	if !m.showFilled(s, ic, added) {
+		return
+	}
+	if report := addReport(added, failed); report != "" {
+		m.notify(report)
+	}
+	m.events.Filled()
+}
+
+// showFilled gives the new stack s its tile at an icon.
+// It reports whether that worked, added are the shortcuts from the desktop.
+func (m *Manager) showFilled(s *stack.Stack, ic dragIcon, added []stack.Added) bool {
 	// explorer shows the icons a moment longer, the tile must not dodge them.
 	for _, a := range added {
 		m.gone[strings.ToLower(a.Path)] = time.Now().Add(goneWait)
@@ -90,16 +109,13 @@ func (m *Manager) fill(s *stack.Stack, ic dragIcon, paths []string, got stack.Fe
 		log.Printf("new stack tile: %v", err)
 		clear(m.gone)
 		m.notify(noStackText)
-		return
+		return false
 	}
 	for _, a := range added {
 		win.NotifyDeleted(a.Path)
 	}
 	t.Check()
-	if report := addReport(added, failed); report != "" {
-		m.notify(report)
-	}
-	m.events.Filled()
+	return true
 }
 
 // iconSpot returns the cell of an icon, or the nearest free one.

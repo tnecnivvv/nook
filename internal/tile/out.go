@@ -41,16 +41,28 @@ func (t *Tile) StartOut() {
 		log.Printf("drag out frame: %v", err)
 	}
 	m.out = o
+	m.endDrag()
+	// with old icons, or while windows asks for admin rights, no stack is made.
+	if m.stale || m.fetch != nil {
+		return
+	}
+	if m.drag = m.newDrag(mons); m.drag != nil {
+		m.drag.taken = true
+	}
 }
 
-// MoveOut shows the cell the shortcut would get, or none.
+// MoveOut shows the cell the shortcut would get, or the glass on an icon.
 // center is the middle of the icon at the mouse.
 func (t *Tile) MoveOut(mouse, center win.Point) {
 	m, o := t.m, t.m.out
 	if o == nil {
 		return
 	}
-	if !m.freeAt(win.WindowFromPoint(mouse), mouse) {
+	hwnd := win.WindowFromPoint(mouse)
+	if m.drag != nil {
+		m.drag.follow(hwnd, mouse)
+	}
+	if !m.freeAt(hwnd, mouse) {
 		o.frame.hide()
 		return
 	}
@@ -65,25 +77,39 @@ func (t *Tile) MoveOut(mouse, center win.Point) {
 	o.frame.show(o.at, o.size)
 }
 
-// StayIn hides the frame while the shortcut is over its popup.
+// StayIn hides frame and glass while the shortcut is over its popup.
 func (t *Tile) StayIn() {
 	if t.m.out != nil {
 		t.m.out.frame.hide()
 	}
+	if t.m.drag != nil {
+		t.m.drag.hide()
+	}
 }
 
 // DropOut moves a shortcut to a free spot on the desktop or into another stack.
-// It reports whether the shortcut left; taken runs like in [Tile.Remove].
-func (t *Tile) DropOut(file string, r drop.Release, center win.Point, taken func()) bool {
+// On a desktop icon both become a new stack; elsewhere the shortcut stays.
+// taken runs like in [Tile.Remove], but only when the shortcut left.
+func (t *Tile) DropOut(file string, r drop.Release, center win.Point, taken func()) {
 	i := slices.IndexFunc(t.stack.Items, func(it stack.Item) bool { return it.File == file })
 	if i < 0 || t.hwnd == 0 {
-		return false
+		return
 	}
 	if to := tiles[r.Window]; to != nil {
-		return to.takes(nil) && t.giveTo(to, i, taken)
+		if to.takes(nil) {
+			t.giveTo(to, i, taken)
+		}
+		return
+	}
+	// looked up again, the button can be up before the glass is there.
+	if t.m.drag != nil {
+		if ic := t.m.drag.under(r.Window, r.At); ic != nil {
+			t.joinIcon(*ic, file, taken)
+			return
+		}
 	}
 	if !t.m.freeAt(r.Window, r.At) {
-		return false
+		return
 	}
 	b, err := t.stack.ToDesktop(i)
 	if err != nil {
@@ -91,14 +117,13 @@ func (t *Tile) DropOut(file string, r drop.Release, center win.Point, taken func
 	}
 	if b.Path == "" {
 		t.m.notify(file + staysText)
-		return false
+		return
 	}
 	t.left(file, []stack.Back{b}, &center, taken)
-	return true
 }
 
 // giveTo moves shortcut i to the end of the stack of another tile.
-func (t *Tile) giveTo(to *Tile, i int, taken func()) bool {
+func (t *Tile) giveTo(to *Tile, i int, taken func()) {
 	file := t.stack.Items[i].File
 	b, err := t.stack.Transfer(i, to.stack)
 	if err != nil {
@@ -106,21 +131,54 @@ func (t *Tile) giveTo(to *Tile, i int, taken func()) bool {
 	}
 	if b.Path == "" {
 		t.m.notify(file + staysText)
-		return false
+		return
 	}
 	to.Refresh()
 	to.Check()
 	t.left(file, []stack.Back{b}, nil, taken)
-	return true
 }
 
-// EndOut takes the frame away after the drag.
+// joinIcon makes a stack of a desktop icon and a shortcut of t, in its cell.
+func (t *Tile) joinIcon(ic dragIcon, file string, taken func()) {
+	m := t.m
+	s := m.emptyStack()
+	if s == nil {
+		return
+	}
+	paths := []string{ic.path}
+	// the answer comes later, an open popup would still show the shortcut.
+	if stack.NeedsFetch(paths) {
+		m.events.Close()
+	}
+	m.fetchFor(t, s, paths, func(got stack.Fetched) { t.fillWith(s, ic, file, got, taken) })
+}
+
+// fillWith moves the icon and the shortcut into the new stack s.
+// When the admin question was declined both stay, without a message.
+func (t *Tile) fillWith(s *stack.Stack, ic dragIcon, file string, got stack.Fetched, taken func()) {
+	added, b, err := s.FillFrom(ic.path, t.stack, file, got)
+	if err != nil {
+		log.Printf("tile %s to a new stack: %v", t.stack.ID, err)
+	}
+	if b.Path == "" && err != nil {
+		t.m.notify(noStackText + "\n" + file + staysText)
+	}
+	if len(added) > 0 {
+		t.m.showFilled(s, ic, added)
+	}
+	if b.Path != "" {
+		t.left(file, []stack.Back{b}, nil, taken)
+	}
+}
+
+// EndOut takes frame and glass away after the drag.
 func (t *Tile) EndOut() { t.m.endOut() }
 
 func (m *Manager) endOut() {
 	if m.out != nil {
 		m.out.frame.destroy()
 		m.out = nil
+		m.endDrag()
 	}
 }
 
